@@ -3057,6 +3057,10 @@
                 switchCategoryUI(cat);    
                 triggerDynamicRender();      
                 scrollToPropertiesTop();
+                if (cat === "مول") {
+                    // القائمة بتتبني بعد التحميل والـ render، فنسكرول تاني بعد ما تظهر
+                    ensureMallsLoaded().then(() => setTimeout(scrollToPropertiesTop, 450));
+                }
             });    
         });    
 

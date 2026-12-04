@@ -868,6 +868,59 @@
             return isNaN(num) ? 0 : num;
         }
 
+        // ===== تاريخ آخر تحديث للسعر =====
+        // العمود في الشيت: "آخر تحديث للسعر (priceupdated)". بنقبل أكتر من صيغة
+        // (تاريخ حقيقي من الشيت، أو نص زي 2026-11-12 / 12/11/2026) وأرقام عربية.
+        // لو الخلية فاضية أو مش مفهومة، بنرجّع null والموقع مبيعرضش أي تاريخ
+        // (أحسن من إنه يعرض تاريخ غلط).
+        const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+
+        function parseSheetDate(raw) {
+            const s = String(raw === undefined || raw === null ? '' : raw).trim();
+            if (!s) return null;
+
+            // خلية تاريخ من gviz بتيجي بالشكل: Date(2026,10,12) والشهر يبدأ من صفر
+            const gviz = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})\)$/);
+            if (gviz) return new Date(Number(gviz[1]), Number(gviz[2]), Number(gviz[3]));
+
+            const ascii = s
+                .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+                .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+
+            let m = ascii.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/); // 2026-11-12
+            if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+
+            m = ascii.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/); // 12/11/2026
+            if (m) {
+                let year = Number(m[3]);
+                if (year < 100) year += 2000;
+                return new Date(year, Number(m[2]) - 1, Number(m[1]));
+            }
+
+            // لو كتب التاريخ بالعربي: "12 نوفمبر 2026" أو "نوفمبر 2026"
+            const normMonth = t => String(t).replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\s+/g, '');
+            const arMatch = ascii.match(/^(?:(\d{1,2})\s+)?([\u0600-\u06FF]+)\s+(\d{2,4})$/);
+            if (arMatch) {
+                const monthIndex = AR_MONTHS.findIndex(name => normMonth(name) === normMonth(arMatch[2]));
+                if (monthIndex >= 0) {
+                    let year = Number(arMatch[3]);
+                    if (year < 100) year += 2000;
+                    return new Date(year, monthIndex, arMatch[1] ? Number(arMatch[1]) : 1);
+                }
+            }
+
+            const parsed = Date.parse(ascii);
+            return isNaN(parsed) ? null : new Date(parsed);
+        }
+
+        // بنعرض "12 نوفمبر"، والسنة بتظهر بس لو التاريخ مش في السنة الحالية.
+        function formatSheetDateAr(date) {
+            if (!(date instanceof Date) || isNaN(date.getTime())) return '';
+            const parts = [date.getDate(), AR_MONTHS[date.getMonth()]];
+            if (date.getFullYear() !== new Date().getFullYear()) parts.push(date.getFullYear());
+            return parts.join(' ');
+        }
+
         // يحوّل اسم عمود (Header) إلى المفتاح المستخدم في الكود، بغض النظر
         // عن موضعه في الشيت.
         function resolveColumnKey(label) {
@@ -886,6 +939,10 @@
             for (const [key, keyword] of PAYMENT_PLAN_KEYWORDS) {
                 if (raw.includes(keyword)) return key;
             }
+
+            // 4) احتياطي: عمود تاريخ آخر تحديث للسعر لو اتكتب بالعربي بس
+            //    (مثال: "آخر تحديث للسعر" من غير (priceupdated))
+            if (raw.includes('تحديث')) return 'priceupdated';
 
             return null; // عمود غير معروف يتم تجاهله بأمان
         }
@@ -997,6 +1054,7 @@
                 title: String(title).trim(),
                 price: parsePrice(getCell(cells, colIndexMap, 'price')),
                 priceText: String(getCell(cells, colIndexMap, 'pricetext') || '').trim(),
+                priceUpdatedAt: parseSheetDate(getCell(cells, colIndexMap, 'priceupdated')),
                 locationCategory: String(getCell(cells, colIndexMap, 'locationcategory') || '').trim(),
                 finishing: String(getCell(cells, colIndexMap, 'finishing') || '').trim(),
                 image: String(getCell(cells, colIndexMap, 'image') || '').trim(),
@@ -1021,6 +1079,13 @@
                     remaining: String(remaining || '').trim(),
                     value: String(value || '').trim()
                 };
+            }
+
+            // نص "آخر تحديث" جاهز للعرض. لو فيه خطة سداد بنقول إن التاريخ بيغطي
+            // الأقساط كمان، لأن دي اللي بتتغيّر كل قسط.
+            if (prop.priceUpdatedAt) {
+                prop.priceUpdatedText = formatSheetDateAr(prop.priceUpdatedAt);
+                prop.priceUpdatedLabel = prop.paymentPlan ? 'آخر تحديث للسعر والأقساط' : 'آخر تحديث للسعر';
             }
 
             return prop;
@@ -2131,6 +2196,11 @@
                 const legacyImageHTML = `<img src="${currentImage}" onerror="if(this.dataset.fb){this.remove()}else{this.dataset.fb='1';this.src='${fallbackImage}'}" loading="lazy" decoding="async" alt="${prop.title}" width="400" height="300" class="w-full aspect-[4/3] object-cover rounded-2xl mb-4 bg-zinc-800" />`;
                 const imageHTML = galleryUrls.length ? buildPhotoGalleryHTML(galleryUrls, prop.title, index === 0) : legacyImageHTML;
 
+                // سطر صغير تحت السعر يوضّح آخر تحديث للسعر (وأقساطه لو موجودة)
+                const priceUpdatedLine = (!isSold && prop.priceUpdatedText)
+                    ? `<div class="flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-zinc-400"><span aria-hidden="true">🕒</span><span>${prop.priceUpdatedLabel}: ${prop.priceUpdatedText}</span></div>`
+                    : '';
+
                 const summaryHTML = `
                     <div class="p-6 pb-5 cursor-pointer card-summary flex flex-col h-full z-10 relative group">
                         ${badgeHTML}
@@ -2144,9 +2214,12 @@
                             <meta itemprop="priceCurrency" content="EGP" />
                             <meta itemprop="price" content="${prop.price}" />
                             <meta itemprop="availability" content="${isSold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock'}" />
-                            <div class="flex items-center gap-2 mb-4">
-                                <div class="text-2xl font-extrabold text-priceBlue tracking-tight price-countup ${prop.isSpecialOffer ? 'price-shimmer px-2 -mx-2 rounded-lg' : ''}" data-target="${prop.price}" data-final="${String(prop.priceText).replace(/"/g, '&quot;')}">0 جنيه</div>
-                                ${prop.isSpecialOffer ? '<span class="bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-bold px-2 py-1 rounded-lg">🔥 عرض خاص</span>' : ''}
+                            <div class="mb-4">
+                                <div class="flex items-center gap-2">
+                                    <div class="text-2xl font-extrabold text-priceBlue tracking-tight price-countup ${prop.isSpecialOffer ? 'price-shimmer px-2 -mx-2 rounded-lg' : ''}" data-target="${prop.price}" data-final="${String(prop.priceText).replace(/"/g, '&quot;')}">0 جنيه</div>
+                                    ${prop.isSpecialOffer ? '<span class="bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-bold px-2 py-1 rounded-lg">🔥 عرض خاص</span>' : ''}
+                                </div>
+                                ${priceUpdatedLine}
                             </div>
                         </div>
 
@@ -3454,6 +3527,7 @@
             } else {
                 if (prop.meta && prop.meta.length) lines.push(prop.meta.join(' | '));
                 if (prop.priceText) lines.push('💰 السعر: ' + prop.priceText);
+                if (prop.priceUpdatedText) lines.push('🕒 ' + prop.priceUpdatedLabel + ': ' + prop.priceUpdatedText);
                 if (prop.finishing) lines.push('🎨 التشطيب: ' + prop.finishing);
             }
             lines.push('');

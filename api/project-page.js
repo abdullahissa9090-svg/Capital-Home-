@@ -350,7 +350,7 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos) {
         .map(
           (s) =>
             `<a class="mini" href="/${cfg.kind}/${encodeURIComponent(s.id)}">${
-              s.image ? `<img src="${esc(imgSrc(s.image))}" alt="${esc(s.name)}" loading="lazy">` : ''
+              s.image ? `<img src="${esc(imgSrc(s.image))}" alt="${esc(s.name)}" loading="lazy" onerror="this.onerror=null;this.remove()">` : ''
             }<h3>${esc(s.name)}</h3>${s.location ? `<div class="l">${esc(s.location.split('(')[0].trim())}</div>` : ''}</a>`
         )
         .join('')}</div></div>`

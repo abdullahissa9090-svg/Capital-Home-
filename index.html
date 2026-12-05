@@ -498,10 +498,7 @@
     </div>
 
 
-    <div id="installAppCard" class="hidden fixed bottom-24 right-6 z-40 items-center gap-2 bg-bgCard border border-goldCustom/30 rounded-2xl shadow-xl p-2 max-w-[86vw]">
-        <button type="button" id="installAppBtn" class="flex items-center gap-2 bg-goldCustom text-black text-xs font-bold py-2.5 px-4 rounded-xl">📲 ثبّت التطبيق</button>
-        <button type="button" id="installAppClose" aria-label="إغلاق التنبيه" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs shrink-0">✕</button>
-    </div>
+
 
     <div class="fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
         <div class="absolute top-[-10%] right-[-10%] w-72 h-72 bg-goldCustom/[0.06] rounded-full blur-[100px]"></div>
@@ -3926,40 +3923,6 @@
             }, { passive: true });
         })();
 
-        (function initInstallPrompt() {
-            const card = document.getElementById('installAppCard');
-            const btn = document.getElementById('installAppBtn');
-            const closeBtn = document.getElementById('installAppClose');
-            if (!card || !btn) return;
-            const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
-            if (isStandalone) return;
-            // بيظهر مرة واحدة بس: لو اتقفل أو اتستخدم، مش بيرجع تاني على الجهاز ده.
-            const HIDE_KEY = 'ch_install_hidden';
-            let hidden = false;
-            try { hidden = localStorage.getItem(HIDE_KEY) === '1'; } catch (e) { hidden = false; }
-            const hideForGood = () => {
-                card.classList.add('hidden');
-                card.classList.remove('flex');
-                try { localStorage.setItem(HIDE_KEY, '1'); } catch (e) { /* وضع التصفح الخاص */ }
-            };
-            if (hidden) return;
-            let deferredPrompt = null;
-            window.addEventListener('beforeinstallprompt', (e) => {
-                e.preventDefault();
-                deferredPrompt = e;
-                card.classList.remove('hidden');
-                card.classList.add('flex');
-            });
-            btn.addEventListener('click', async () => {
-                if (!deferredPrompt) return;
-                hideForGood();
-                deferredPrompt.prompt();
-                await deferredPrompt.userChoice;
-                deferredPrompt = null;
-            });
-            if (closeBtn) closeBtn.addEventListener('click', hideForGood);
-            window.addEventListener('appinstalled', hideForGood);
-        })();
 
         // التمرير لكارت عقار معيّن بدقة بعد فتحه تلقائيًا (من أقسام الرئيسية أو من رابط مباشر).
         // السبب الأساسي للمشكلة: فيه عنصرين ثابتين فوق المحتوى مش واحد: الشريط العلوي الرفيع

@@ -1,4 +1,17 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "capital-home.vercel.app"
+        }
+      ],
+      "destination": "https://www.capitalhome-eg.com/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/property/:id",

@@ -20,7 +20,7 @@ const {
   footerHTML
 } = require('./_lib/page');
 
-const BASE_URL = 'https://capital-home.vercel.app';
+const BASE_URL = 'https://www.capitalhome-eg.com';
 const ID_RE = /^[\w\-.]{1,60}$/;
 
 const KINDS = {
@@ -435,6 +435,7 @@ function pickOrigin(req) {
   const host = String((req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '')
     .split(',')[0]
     .trim();
+  if (host === 'capitalhome-eg.com') return 'https://www.capitalhome-eg.com';
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(host) ? 'https://' + host : BASE_URL;
 }
 

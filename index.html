@@ -512,7 +512,6 @@
                 <span class="text-sm font-bold text-white hidden sm:inline">كابيتال هوم</span>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" id="topSearchBtn" class="relative w-9 h-9 rounded-full bg-white/5 border border-white/10 text-white text-sm flex items-center justify-center before:absolute before:-inset-1 before:content-['']" aria-label="ابحث عن عقار">🔍</button>
                 <button type="button" id="topFavBtn" class="relative w-9 h-9 rounded-full bg-white/5 border border-white/10 text-white text-sm flex items-center justify-center before:absolute before:-inset-1 before:content-['']" aria-label="المفضلة">
                     ❤️<span id="topFavBadge" class="hidden absolute -top-1 -left-1 bg-favRed text-white text-[10px] font-extrabold min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center">0</span>
                 </button>
@@ -551,11 +550,6 @@
             <button type="button" class="hero-chip" data-cat="شقة" aria-pressed="false">🏢 شقق</button>
             <button type="button" class="hero-chip" data-cat="أرض" aria-pressed="false">🌍 أراضي</button>
             <button type="button" class="hero-chip" data-cat="محل" aria-pressed="false">🏪 محلات</button>
-        </div>
-
-        <div class="w-full max-w-xl mx-auto mt-4 relative z-10">
-            <label for="propertySearch" class="sr-only">ابحث بالمنطقة، السعر، أو الميزة</label>
-            <input type="text" id="propertySearch" class="w-full px-5 py-3.5 bg-bgCard/80 backdrop-blur-md border border-white/10 rounded-2xl text-sm md:text-base font-semibold text-white placeholder-zinc-500 outline-none shadow-[0_8px_30px_rgba(0,0,0,0.5)] focus:border-goldCustom focus:bg-bgCard transition-all duration-300" placeholder="🔍 ابحث بالمنطقة أو السعر أو الميزة (مثال: المنيا الجديدة، تقسيط)...">
         </div>
 
         <div class="flex justify-center gap-2 sm:gap-4 mt-3 relative z-10 w-full max-w-xl mx-auto">
@@ -3780,16 +3774,7 @@
                 });
             }
 
-            // شريط علوي: بحث سريع + المفضلة
-            const topSearch = $id('topSearchBtn');
-            if (topSearch) {
-                topSearch.addEventListener('click', () => {
-                    const si = $id('propertySearch');
-                    if (!si) return;
-                    si.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    setTimeout(() => si.focus({ preventScroll: true }), 350);
-                });
-            }
+            // شريط علوي: المفضلة (زر البحث اتشال مع خانة البحث في الهيرو)
             const topFav = $id('topFavBtn');
             if (topFav) {
                 topFav.addEventListener('click', () => {
@@ -4189,4 +4174,3 @@
     </script>
 </body>    
 </html>
-

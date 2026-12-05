@@ -2020,6 +2020,11 @@
         function buildPropertyAbsoluteUrl(id) {
             return window.location.origin + buildPropertyPath(id);
         }
+        // رابط العرض السريع: بيفضل في شريط العنوان بعد إعادة التحميل ويفتح نفس الكارت.
+        // الكانونيكال واللينكات الداخلية فضلت على /property/:id المفهرسة في جوجل.
+        function buildPropertyViewPath(id) {
+            return '/?property=' + encodeURIComponent(id);
+        }
         function getPropertyIdFromLocation() {
             const params = new URLSearchParams(window.location.search);
             const fromQuery = params.get('property');
@@ -2398,12 +2403,12 @@
                         const titleText = card.querySelector('[itemprop="name"]').innerText;
                         document.title = titleText + ' | كابيتال هوم';
 
-                        // لو الرابط اللي دخل بيه الزائر كان بالصيغة القديمة
-                        // ?property=id، نستبدله في شريط العنوان بالصيغة النظيفة
-                        // الجديدة /property/id من غير ما نعمل إعادة تحميل للصفحة.
+                        // شريط العنوان بيفضل على العرض السريع (?property=id) عشان إعادة
+                        // تحميل الصفحة تفتح نفس الكارت، والكانونيكال بيفضل على صفحة
+                        // الوحدة /property/:id المفهرسة في جوجل.
                         const propId = card.getAttribute('data-id');
                         const cleanUrl = buildPropertyAbsoluteUrl(propId);
-                        window.history.replaceState({ path: cleanUrl }, '', buildPropertyPath(propId));
+                        window.history.replaceState({ path: cleanUrl }, '', buildPropertyViewPath(propId));
                         setCanonicalUrl(cleanUrl);
                         
                         // التمرير للكارت بيتم بعد ما الصفحة تستقر (مش بتوقيت ثابت)
@@ -3129,7 +3134,7 @@
                         
                         const propId = card.getAttribute('data-id');
                         const newUrl = buildPropertyAbsoluteUrl(propId);
-                        window.history.replaceState({ path: newUrl }, '', buildPropertyPath(propId));
+                        window.history.replaceState({ path: newUrl }, '', buildPropertyViewPath(propId));
                         setCanonicalUrl(newUrl);
                         
                         const titleText = card.querySelector('[itemprop="name"]').innerText;

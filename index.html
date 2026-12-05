@@ -3738,21 +3738,439 @@
             [minInput, maxInput, aMinInput, aMaxInput].forEach(el => { if (el) el.addEventListener('input', applyInputs); });
 
             if (toggleBtn && panel) {
-                toggleBtn.addEventListener('click', () => {                    const open = panel.classList.toggle('hidden') === false;
-                                                                               toggleBtn.setAttribute('aria-expanded', String(open));
-                                                          });
+                toggleBtn.addEventListener('click', () => {
+                    const open = panel.classList.toggle('hidden') === false;
+                    toggleBtn.setAttribute('aria-expanded', String(open));
+                });
             }
-                        if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
+            if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
 
-                     if (locBox) {
-                                         locBox.addEventListener('click', (e) => {
-                                                                 const chip = e.target.closest('.loc-btn');
-                                                                 if (!chip || !locBox.contains(chip)) return;
-                                                                 currentLocationFilter = chip.getAttribute('data-loc') || '';
-                                                                 locBox.querySelectorAll('.loc-btn').forEach(b => styleLocChip(b, b === chip));
-                                                                 triggerDynamicRender();
-                                         });
-                     }
+            if (locBox) {
+                locBox.addEventListener('click', (e) => {
+                    const chip = e.target.closest('.loc-btn');
+                    if (!chip || !locBox.contains(chip)) return;
+                    currentLocationFilter = chip.getAttribute('data-loc') || '';
+                    locBox.querySelectorAll('.loc-btn').forEach(b => styleLocChip(b, b === chip));
+                    triggerDynamicRender();
+                });
+            }
 
-                     sortBtn.addEventListener('click', () => {
-                                         sortDirection = sortDir
+            sortBtn.addEventListener('click', () => {
+                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                if (sortIcon) sortIcon.textContent = sortDirection === 'asc' ? '⬆️' : '⬇️';
+                if (sortLabel) sortLabel.textContent = sortDirection === 'asc' ? 'الأرخص أولاً' : 'الأغلى أولاً';
+                triggerDynamicRender();
+            });
+
+            // أقسام الصفحة الرئيسية
+            const hs = $id('homeSections');
+            if (hs) {
+                hs.addEventListener('click', (e) => {
+                    const card = e.target.closest('.home-card');
+                    if (!card || !hs.contains(card)) return;
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return; // فتح في تبويب جديد يفضل شغال
+                    e.preventDefault();
+                    openPropertyFromHome(card.getAttribute('data-home-id'));
+                });
+            }
+
+            // شريط علوي: المفضلة (زر البحث اتشال مع خانة البحث في الهيرو)
+            const topFav = $id('topFavBtn');
+            if (topFav) {
+                topFav.addEventListener('click', () => {
+                    const favTab = $id('btnCat-المفضلة');
+                    if (favTab) favTab.click();
+                });
+            }
+
+            // مزامنة المفضلة بين تبويبات المتصفح
+            window.addEventListener('storage', (e) => {
+                if (e.key !== FAV_STORAGE_KEY) return;
+                updateFavCountBadge();
+                if (currentCategory === 'المفضلة') renderProperties();
+                else syncFavButtons();
+            });
+        })();
+
+        // ===== آراء العملاء: سلايدر + عرض المحادثة بحجم أكبر (مستقل تمامًا عن باقي الموقع) =====
+        (function initTestimonials() {
+            const sec = document.getElementById('testimonials');
+            if (!sec) return;
+            const track = document.getElementById('tmTrack');
+            const cards = track ? Array.from(track.querySelectorAll('.tm-card')) : [];
+            if (!cards.length) return;
+            // الصور المصغرة بتتحمّل بس لما القسم يقرّب من الشاشة (عشان ماتأثرش على سرعة أول تحميل للصفحة)
+            const thumbs = Array.from(track.querySelectorAll('img[data-src]'));
+            const loadThumbs = () => thumbs.forEach(img => { img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); });
+            if ('IntersectionObserver' in window) {
+                const io = new IntersectionObserver((entries) => {
+                    if (entries.some(en => en.isIntersecting)) { loadThumbs(); io.disconnect(); }
+                }, { rootMargin: '700px 0px' });
+                io.observe(sec);
+            } else {
+                loadThumbs();
+            }
+            const prevBtn = document.getElementById('tmPrev'), nextBtn = document.getElementById('tmNext');
+            const countEl = document.getElementById('tmCount');
+            const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            const isRtl = () => getComputedStyle(track).direction === 'rtl';
+
+            // --- السلايدر ---
+            function slideStep() {
+                const w = cards[0].parentElement.getBoundingClientRect().width + 14;
+                return w * Math.max(1, Math.floor(track.clientWidth / w));
+            }
+            function go(dir) { // dir = 1 للتالي، -1 للسابق (الاتجاه الفعلي بيتظبط حسب RTL)
+                track.scrollBy({ left: (isRtl() ? -1 : 1) * dir * slideStep(), behavior: reduce ? 'auto' : 'smooth' });
+            }
+            function currentIndex() {
+                const tr = track.getBoundingClientRect();
+                const rtl = isRtl();
+                const edge = rtl ? tr.right : tr.left;
+                let best = 0, bestD = Infinity;
+                cards.forEach((c, i) => {
+                    const r = c.parentElement.getBoundingClientRect();
+                    const d = Math.abs((rtl ? r.right : r.left) - edge);
+                    if (d < bestD) { bestD = d; best = i; }
+                });
+                return best;
+            }
+            let ticking = false;
+            function updateNav() {
+                ticking = false;
+                const max = track.scrollWidth - track.clientWidth;
+                const pos = Math.abs(track.scrollLeft);
+                const atEnd = pos >= max - 2;
+                if (countEl) countEl.textContent = ((atEnd ? cards.length - 1 : currentIndex()) + 1) + ' / ' + cards.length;
+                if (prevBtn) prevBtn.disabled = pos <= 2;
+                if (nextBtn) nextBtn.disabled = atEnd;
+            }
+            function queueUpdate() { if (!ticking) { ticking = true; requestAnimationFrame(updateNav); } }
+            track.addEventListener('scroll', queueUpdate, { passive: true });
+            window.addEventListener('resize', queueUpdate);
+            if (prevBtn) prevBtn.addEventListener('click', () => go(-1));
+            if (nextBtn) nextBtn.addEventListener('click', () => go(1));
+            updateNav();
+
+            // --- عرض المحادثة الأصلية بحجم أكبر ---
+            const lb = document.getElementById('tmLightbox');
+            const lbImg = document.getElementById('tmLbImg');
+            const lbCount = document.getElementById('tmLbCount');
+            const lbClose = document.getElementById('tmLbClose');
+            const lbPrev = document.getElementById('tmLbPrev'), lbNext = document.getElementById('tmLbNext');
+            const lbInner = document.getElementById('tmLbInner');
+            if (!lb || !lbImg) return;
+            let lbIndex = 0, opener = null;
+
+            function show(i) {
+                lbIndex = (i + cards.length) % cards.length;
+                const c = cards[lbIndex];
+                lbImg.src = c.getAttribute('data-full');
+                lbImg.alt = 'محادثة واتساب مع أحد عملائنا (' + (lbIndex + 1) + ' من ' + cards.length + ')';
+                if (lbCount) lbCount.textContent = (lbIndex + 1) + ' / ' + cards.length;
+                lb.scrollTop = 0;
+            }
+            function openLb(i, from) {
+                opener = from || null;
+                show(i);
+                lb.classList.add('is-open');
+                lb.setAttribute('aria-hidden', 'false');
+                document.body.style.overflow = 'hidden';
+                if (lbClose) lbClose.focus({ preventScroll: true });
+            }
+            function closeLb() {
+                lb.classList.remove('is-open');
+                lb.setAttribute('aria-hidden', 'true');
+                document.body.style.overflow = '';
+                lbImg.removeAttribute('src');
+                if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+                // نخلّي السلايدر عند آخر محادثة اتشافت
+                const slide = cards[lbIndex] && cards[lbIndex].parentElement;
+                if (slide) slide.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
+                opener = null;
+            }
+            cards.forEach((c, i) => c.addEventListener('click', () => openLb(i, c)));
+            if (lbClose) lbClose.addEventListener('click', closeLb);
+            if (lbPrev) lbPrev.addEventListener('click', () => show(lbIndex - 1));
+            if (lbNext) lbNext.addEventListener('click', () => show(lbIndex + 1));
+            // الضغط على الخلفية (خارج الصورة) بيقفل
+            lbInner.addEventListener('click', (e) => { if (e.target === lbInner) closeLb(); });
+            document.addEventListener('keydown', (e) => {
+                if (!lb.classList.contains('is-open')) return;
+                if (e.key === 'Escape') { e.preventDefault(); closeLb(); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); show(lbIndex + (isRtl() ? 1 : -1)); }
+                else if (e.key === 'ArrowRight') { e.preventDefault(); show(lbIndex + (isRtl() ? -1 : 1)); }
+                else if (e.key === 'Tab') {
+                    const f = [lbClose, lbPrev, lbNext].filter(Boolean);
+                    const idx = f.indexOf(document.activeElement);
+                    e.preventDefault();
+                    f[(idx + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+                }
+            });
+            // سحب أفقي باللمس للتنقل بين المحادثات (السحب الرأسي بيفضل تمرير عادي للصورة الطويلة)
+            let tx = 0, ty = 0;
+            lb.addEventListener('touchstart', (e) => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; }, { passive: true });
+            lb.addEventListener('touchend', (e) => {
+                const t = e.changedTouches[0];
+                const dx = t.clientX - tx, dy = t.clientY - ty;
+                if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+                    // في RTL التالي بيبقى ناحية الشمال، فبنسحب المحتوى لليمين (والعكس في LTR)
+                    show(lbIndex + (((dx < 0) !== isRtl()) ? 1 : -1));
+                }
+            }, { passive: true });
+        })();
+
+
+        // التمرير لكارت عقار معيّن بدقة بعد فتحه تلقائيًا (من أقسام الرئيسية أو من رابط مباشر).
+        // السبب الأساسي للمشكلة: فيه عنصرين ثابتين فوق المحتوى مش واحد: الشريط العلوي الرفيع
+        // (#stickyTopBar) وتحته أزرار التصنيفات (.sticky-nav) اللي ثابتة على top:64px وارتفاعها
+        // 80-130px حسب عرض الشاشة. الحساب القديم كان بيراعي الشريط العلوي بس، فالكارت الصح كان
+        // بيتفتح فعلاً لكن أول 80-130px منه بيتخبّوا تحت أزرار التصنيفات، وكأن الصفحة نزلت لعقار
+        // تاني أو لأسفل القائمة.
+        // الحل: الإزاحة = أسفل أدنى عنصر ثابت (الشريط + أزرار التصنيفات) + مسافة صغيرة، وبتتحسب
+        // من القياس الفعلي كل إطار (فتتظبط لوحدها على الموبايل/الديسكتوب ولو الأزرار نزلت سطرين).
+        // وكمان نعيد ضبط المكان كل إطار لحد ما الصفحة تستقر (ترانزشن الفتح + أنيميشن الدخول + الصور)،
+        // ونوقف فورًا لو المستخدم لمس الشاشة. ولو القائمة اتعمل لها إعادة رسم، بنلاقي نفس الكارت بالـ id.
+        let cardSettleToken = 0;
+        let cardSettling = false;
+        function getStickyOffset() {
+            const bar = document.getElementById('stickyTopBar');
+            const nav = document.querySelector('.sticky-nav');
+            let bottom = bar ? bar.offsetHeight : 52;
+            if (nav) {
+                const navTop = parseFloat(getComputedStyle(nav).top);
+                bottom = Math.max(bottom, (isNaN(navTop) ? 0 : navTop) + nav.offsetHeight);
+            }
+            return bottom + 12;
+        }
+        function scrollToCardWhenSettled(initialCard) {
+            if (!initialCard) return;
+            const cardId = initialCard.getAttribute('data-id');
+            let card = initialCard;
+            const resolveCard = () => {
+                if (card && card.isConnected) return card;
+                const again = cardId ? document.querySelector('.card[data-id="' + cardId + '"]') : null;
+                if (again) card = again;
+                return again;
+            };
+            const token = ++cardSettleToken;
+            cardSettling = true;
+            // الكارت المطلوب مايستناش أنيميشن الدخول المتأخر عشان مكانه يبقى ثابت من اللحظة الأولى
+            card.style.animation = 'none';
+            card.style.opacity = '1';
+
+            const getTargetY = () => {
+                const el = resolveCard();
+                if (!el) return null;
+                const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                const y = el.getBoundingClientRect().top + window.pageYOffset - getStickyOffset();
+                return Math.min(Math.max(y, 0), maxY);
+            };
+
+            const cancelEvents = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+            let finished = false;
+            let resizeObserver = null;
+            let watchTimer = null;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                if (token === cardSettleToken) cardSettling = false;
+                cancelEvents.forEach(ev => window.removeEventListener(ev, finish));
+                if (resizeObserver) resizeObserver.disconnect();
+                clearTimeout(watchTimer);
+            };
+            cancelEvents.forEach(ev => window.addEventListener(ev, finish, { passive: true }));
+
+            const realign = () => {
+                if (finished || token !== cardSettleToken) { finish(); return false; }
+                const targetY = getTargetY();
+                if (targetY === null) { finish(); return false; }
+                if (Math.abs(targetY - window.pageYOffset) > 1) {
+                    window.scrollTo({ top: targetY, behavior: 'instant' });
+                    return true; // اتحرّكنا = الصفحة لسه بتتغيّر
+                }
+                return false;
+            };
+
+            // المرحلة 1: كل إطار لحد ما الصفحة تستقر (ترانزشن الفتح + أنيميشن الدخول + أول صور)
+            const startedAt = performance.now();
+            let stableFrames = 0;
+            const tick = (now) => {
+                if (finished) return;
+                if (realign()) stableFrames = 0; else stableFrames++;
+                if (finished) return;
+                if ((stableFrames >= 24 && now - startedAt >= 800) || now - startedAt > 4000) {
+                    // المرحلة 2: مراقبة هادية لأي تغيّر متأخر في ارتفاع الصفحة (صور أو أرقام
+                    // بتتحمّل بعد كده فوق الكارت) لحد 10 ثواني أو لحد ما المستخدم يتحرك بنفسه
+                    if (typeof ResizeObserver === 'function') {
+                        resizeObserver = new ResizeObserver(() => realign());
+                        resizeObserver.observe(document.body);
+                        watchTimer = setTimeout(finish, 10000);
+                    } else {
+                        finish();
+                    }
+                    return;
+                }
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        }
+
+        function scrollToPropertiesTop() {
+            const wrapper = document.getElementById('propertiesWrapper');
+            if (!wrapper) return;
+            const stickyOffset = 90;
+            const targetY = wrapper.getBoundingClientRect().top + window.pageYOffset - stickyOffset;
+            window.scrollTo({ top: Math.max(targetY, 0), behavior: 'smooth' });
+        }
+
+        // شريط علوي رفيع (لوجو + واتساب) بيظهر بس بعد ما المستخدم ينزل تحت الهيدر الرئيسي،
+        // بيختفي تاني لو رجع لفوق عشان ميتكررش مع الهيدر الأصلي.
+        function initApp() {
+            try {
+                const savedLead = localStorage.getItem('lastLead');
+                if(savedLead) {
+                    const leadData = JSON.parse(savedLead);
+                    if(leadData.name) {
+                        const nameEl = document.getElementById('clientName');
+                        if(nameEl) nameEl.value = leadData.name;
+                    }
+                    if(leadData.phone) {
+                        const phoneEl = document.getElementById('clientPhone');
+                        if(phoneEl) phoneEl.value = leadData.phone;
+                    }
+                }
+            } catch(e) {
+                console.warn("Storage access is restricted.");
+            }
+
+            updateFavCountBadge();
+            renderSkeletons();
+            setTimeout(hideAppSplash, 8000); // شبكة صعبة/تعليق غير متوقع - نتجنب شاشة تحميل عالقة للأبد
+
+            const galleryLoaded = loadPhotoGallery(); // مبترفضش أبداً (لو فشل الموقع بيكمّل عادي)
+            const propertiesDone = loadPropertiesFromSheet().then(() => galleryLoaded).then(() => {
+                if (dataLoadError) {
+                    renderLoadError();
+                    return;
+                }
+
+                if (initialPropertyToOpen) {    
+                    const targetProperty = propertiesData.find(item => item.id === initialPropertyToOpen);    
+                    if (targetProperty) {    
+                        switchCategoryUI(tabForCategory(targetProperty.category));    
+                    }    
+                }
+
+                // صفحات المناطق (/area/:slug): السيرفر بيحقن window.__AREA_PAGE__
+                // عشان الزائر يشوف عقارات المنطقة مفلترة على طول في قسم "الكل".
+                if (!initialPropertyToOpen && window.__AREA_PAGE__ && window.__AREA_PAGE__.location) {
+                    currentLocationFilter = window.__AREA_PAGE__.location;
+                    switchCategoryUI(ALL_CATEGORY);
+                }
+
+                renderLocationChips();
+                renderHomeSections();
+                renderProperties();
+            }).finally(() => {
+                hideAppSplash();
+            });
+
+            // الكمباوندات بتتحمّل في الخلفية بالتوازي (من غير ما تأخر عرض العقارات)
+            // عشان الإحصائيات فوق تحسب كل حاجة: العقارات + وحدات الكمباوندات.
+            const statsReady = propertiesDone.then(() => new Promise(resolve => {
+                const firstImage = document.querySelector('.home-card-img');
+                if (!firstImage || firstImage.complete) { resolve(); return; }
+                firstImage.addEventListener('load', resolve, {once:true});
+                firstImage.addEventListener('error', resolve, {once:true});
+                setTimeout(resolve, 1500);
+            })).then(() => ensureCompoundsLoaded());
+            Promise.all([propertiesDone, statsReady]).then(() => {
+                if (!dataLoadError) updateHeroStats();
+                // وحدات المولات بتتحمّل بعد كده في الخلفية من غير ما تأخر الأرقام الأساسية
+                ensureMallsLoaded().then(() => {
+                    if (!dataLoadError && mallUnitsData.some(u => !u.isSold)) updateHeroStats();
+                });
+            });
+        }
+
+        // بتحسب وتعرض عدد العقارات المتاحة (مش المباعة) وقيمتها الإجمالية التقديرية،
+        // أرقام حقيقية من نفس بيانات الشيت الحية، مش أرقام ثابتة أو وهمية.
+        // وحدات حصرية (فلل) متاحة عن طريق المكتب بس وأصحابها رافضين نشرها على الموقع.
+        // لازم الرقمين دول يفضلوا حقيقيين: عدّلهم هنا لما يتغيروا (عدد الوحدات، وقيمتها بالجنيه).
+        const EXCLUSIVE_UNITS_COUNT = 20;
+        const EXCLUSIVE_UNITS_VALUE = 200000000;
+
+        function updateHeroStats() {
+            const countEl = document.getElementById('statUnitsCount');
+            const valueEl = document.getElementById('statTotalValue');
+            if (!countEl || !valueEl) return;
+
+            const availableProps = propertiesData.filter(p => p.status !== 'sold');
+            const availableUnits = compoundUnitsData.filter(u => !u.isSold).concat(mallUnitsData.filter(u => !u.isSold));
+            const all = availableProps.concat(availableUnits);
+            const totalValue = all.reduce((sum, p) => sum + (p.price > 0 ? p.price : 0), 0) + EXCLUSIVE_UNITS_VALUE;
+            const totalCount = all.length + EXCLUSIVE_UNITS_COUNT;
+
+            animateStatCountUp(countEl, totalCount, (n) => Math.round(n).toLocaleString('en-US'));
+
+            if (totalValue >= 1000000000) {
+                animateStatCountUp(valueEl, totalValue / 1000000000, (n) => n.toFixed(2) + ' مليار ج.م');
+            } else if (totalValue >= 1000000) {
+                animateStatCountUp(valueEl, totalValue / 1000000, (n) => n.toFixed(n < 10 ? 1 : 0) + ' مليون ج.م');
+            } else if (totalValue > 0) {
+                animateStatCountUp(valueEl, totalValue, (n) => n.toLocaleString('en-US') + ' ج.م');
+            } else {
+                valueEl.textContent = '—';
+            }
+        }
+
+        function animateStatCountUp(el, target, formatFn) {
+            if (!target || target <= 0) { el.textContent = '0'; return; }
+            if (prefersReducedMotion) { el.textContent = formatFn(target); return; }
+            const duration = 900;
+            const startTime = performance.now();
+            function step(now) {
+                const progress = Math.min((now - startTime) / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                el.textContent = formatFn(target * eased);
+                if (progress < 1) requestAnimationFrame(step);
+                else el.textContent = formatFn(target);
+            }
+            requestAnimationFrame(step);
+        }
+
+        // بتخفي شاشة التحميل بسلاسة (fade) لما البيانات تخلص تحميل، نجحت أو فشلت
+        function hideAppSplash() {
+            const splash = document.getElementById('appSplash');
+            if (!splash) return;
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.documentElement.classList.remove('ch-booting');
+                splash.classList.add('splash-hidden');
+            }));
+            setTimeout(() => splash.remove(), 550);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+
+    })(); 
+    </script>
+
+    <script>
+        // تسجيل الـ Service Worker لدعم التثبيت (PWA) والعمل حتى مع ضعف/انقطاع
+        // الإنترنت. مفصول عن المنطق الرئيسي عشان لو فشل التسجيل لأي سبب
+        // (متصفح قديم، وضع خاص...) الموقع يفضل شغال عادي بدون أي تأثير.
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch((err) => {
+                    console.warn('تعذر تسجيل Service Worker:', err);
+                });
+            });
+        }
+    </script>
+</body>    
+</html>

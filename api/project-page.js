@@ -31,7 +31,8 @@ const KINDS = {
     unitsTab: 'CompoundUnits',
     label: 'كمباوند',
     plural: 'الكمباوندات',
-    schemaType: 'ApartmentComplex'
+    schemaType: 'ApartmentComplex',
+    seoType: 'شقق للبيع في'
   },
   mall: {
     kind: 'mall',
@@ -40,7 +41,8 @@ const KINDS = {
     unitsTab: 'MallUnits',
     label: 'مول',
     plural: 'المولات',
-    schemaType: 'ShoppingCenter'
+    schemaType: 'ShoppingCenter',
+    seoType: 'محلات ووحدات للبيع في'
   }
 };
 
@@ -224,8 +226,18 @@ async function loadPhotos(origin, id) {
 }
 
 function buildTitle(cfg, project) {
-  const place = project.location ? ' — ' + project.location.split('(')[0].trim() : '';
-  return `${cfg.label} ${project.name}${place} | كابيتال هوم`;
+  const brand = ' | كابيتال هوم';
+  const fullLoc = project.location ? project.location.split('(')[0].trim() : '';
+  const shortLoc = fullLoc.indexOf(' - ') !== -1 ? fullLoc.split(' - ').pop().trim() : fullLoc;
+  const head = cfg.seoType ? cfg.seoType + ' ' : '';
+  const attempts = [
+    head + cfg.label + ' ' + project.name + (fullLoc ? ' — ' + fullLoc : ''),
+    head + cfg.label + ' ' + project.name + (shortLoc ? ' — ' + shortLoc : ''),
+    head + cfg.label + ' ' + project.name,
+    cfg.label + ' ' + project.name + (shortLoc ? ' — ' + shortLoc : '')
+  ];
+  const pick = attempts.find((a) => (a + brand).length <= 70) || attempts[attempts.length - 1];
+  return pick + brand;
 }
 
 function buildDescription(cfg, project) {
@@ -386,8 +398,7 @@ ${unitsHtml}
 ${siblingsHtml}
 ${footerHTML()}`;
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
+  const projectEntity = {
     '@type': cfg.schemaType,
     name: project.name,
     description: description,
@@ -397,6 +408,16 @@ ${footerHTML()}`;
       ? { address: { '@type': 'PostalAddress', addressLocality: project.location, addressCountry: 'EG' } }
       : {})
   };
+  const areaSlug = String(project.location || '').indexOf('الجديدة') !== -1 ? 'new-minya' : 'minya';
+  const breadcrumbJsonLd = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: BASE_URL + '/' },
+      { '@type': 'ListItem', position: 2, name: 'عقارات المنيا والمنيا الجديدة', item: BASE_URL + '/area/' + areaSlug },
+      { '@type': 'ListItem', position: 3, name: project.name, item: canonical }
+    ]
+  };
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [projectEntity, breadcrumbJsonLd] };
 
   return pageShell({
     title,

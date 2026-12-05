@@ -133,10 +133,58 @@ function formatPrice(p) {
   return '';
 }
 
-function buildDescription(area, count) {
-  let text = `${area.h1}: شقق وفلل ومحلات بأمان قانوني وتنسيق مباشر مع الملاك. ${count} عقار متاح الآن على كابيتال هوم.`;
+function formatCompactPrice(n) {
+  const num = Number(n);
+  if (!num || num <= 0) return '';
+  if (num >= 1000000) {
+    const m = num / 1000000;
+    const s = (m >= 10 ? Math.round(m) : Math.round(m * 10) / 10).toString().replace(/\.0$/, '');
+    return s + ' مليون';
+  }
+  if (num >= 1000) return Math.round(num / 1000) + ' ألف';
+  return String(num);
+}
+
+// أقل وأعلى سعر للوحدات المتاحة، عشان الوصف يقول نطاق حقيقي بدل كلام عام
+function priceRange(props) {
+  const nums = props
+    .filter((p) => !p.sold)
+    .map((p) => Number(String(p.price).replace(/[^\d.]/g, '')))
+    .filter((n) => n > 0);
+  if (!nums.length) return null;
+  return { min: Math.min.apply(null, nums), max: Math.max.apply(null, nums) };
+}
+
+function buildDescription(area, total, available, range) {
+  let text = `${area.h1}: ${total} عقار في القائمة، منها ${available} متاح للبيع الآن`;
+  if (range) {
+    const lo = formatCompactPrice(range.min);
+    const hi = formatCompactPrice(range.max);
+    if (lo && hi) text += lo === hi ? ` بسعر ${lo} جنيه` : ` بأسعار من ${lo} لـ ${hi} جنيه`;
+  }
+  text += '، مع أمان قانوني وتنسيق مباشر مع الملاك.';
   if (text.length > 190) text = text.slice(0, 187).trimEnd() + '...';
   return text;
+}
+
+// ItemList عشان جوجل يفهم إن الصفحة دي قائمة وحدات ولينكاتها
+function buildItemListJsonLd(props, url) {
+  const items = props.filter((p) => !p.sold).slice(0, 60).map((p, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    url: BASE_URL + '/property/' + encodeURIComponent(p.id),
+    name: p.title
+  }));
+  if (!items.length) return '';
+  const payload = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'وحدات متاحة',
+    url: url,
+    numberOfItems: items.length,
+    itemListElement: items
+  };
+  return '<script type="application/ld+json">' + JSON.stringify(payload).replace(/</g, '\\u003c') + '</script>\n</head>';
 }
 
 // يستبدل قيمة content في وسم meta واحد معروف مكانه. بيرجّع { html, ok }
@@ -158,7 +206,7 @@ function buildListingsHtml(props) {
 
 function applyAreaPage(html, area, slug, props) {
   const available = props.filter((p) => !p.sold).length;
-  const description = buildDescription(area, available);
+  const description = buildDescription(area, props.length, available, priceRange(props));
   const url = BASE_URL + '/area/' + slug;
   const missing = [];
   const set = (attr, name, content) => {
@@ -178,12 +226,19 @@ function applyAreaPage(html, area, slug, props) {
   set('name', 'twitter:description', description);
   html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, (m, a, b) => a + escapeAttr(url) + b);
 
+  // بيانات منظمة للقائمة نفسها (الوحدات المتاحة ولينكاتها)
+  const itemList = buildItemListJsonLd(props, url);
+  if (itemList) {
+    if (html.indexOf('</head>') === -1) missing.push('</head>');
+    else html = html.replace('</head>', itemList);
+  }
+
   // محتوى سيرفر-سايد حقيقي: مقدمة عن المنطقة + قائمة لينكات العقارات،
   // وسكربت صغير يقول للواجهة تفلتر على المنطقة دي. بيتحقن قبل شبكة العقارات.
   const section = `            <section id="areaLanding" class="w-[92%] max-w-3xl mx-auto mb-10 bg-bgCard/40 border border-white/5 rounded-3xl p-6 md:p-8 text-zinc-300 shadow-xl">
               <script>window.__AREA_PAGE__ = ${JSON.stringify({ location: area.location, slug })};<\/script>
               <p class="mb-5 leading-relaxed text-sm md:text-base">${escapeAttr(area.intro)}</p>
-              <h2 class="text-white font-bold text-lg mb-3">العقارات المتاحة في ${escapeAttr(area.location)} (${props.length})</h2>
+              <h2 class="text-white font-bold text-lg mb-3">العقارات في ${escapeAttr(area.location)} (${props.length}) — منها ${available} متاحة الآن</h2>
               ${buildListingsHtml(props)}
             </section>
 `;
@@ -252,4 +307,4 @@ module.exports = async (req, res) => {
 };
 
 // للاختبار فقط
-module.exports._internals = { AREAS, applyAreaPage, buildDescription, normalizeLocationCategory, fetchAreaProperties };
+module.exports._internals = { AREAS, applyAreaPage, buildDescription, priceRange, buildItemListJsonLd, normalizeLocationCategory, fetchAreaProperties };

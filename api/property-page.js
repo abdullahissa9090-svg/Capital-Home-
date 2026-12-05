@@ -202,15 +202,89 @@ function formatPrice(prop) {
   return 'تواصل لمعرفة السعر';
 }
 
+function sizeOf(prop) {
+  const fromMeta = prop.meta.map((m) => m.match(/(\d{2,4})\s*(?:متر|م(?![a-zA-Z\u0600-\u06FF]))/)).find(Boolean);
+  if (fromMeta) return fromMeta[1];
+  const fromBullets = prop.bullets.map((b) => b.match(/المساحة[^\d]{0,12}([\d,\.]+)/)).find(Boolean);
+  return fromBullets ? fromBullets[1].replace(/[^\d]/g, '') : '';
+}
+
+function roomsOf(prop) {
+  const hit = prop.bullets.concat(prop.meta).map((b) => b.match(/(\d{1,2})\s*(?:غرفة|غرف)/)).find(Boolean);
+  return hit ? Number(hit[1]) : 0;
+}
+
+function areaLabel(prop) { return prop.area || 'المنيا'; }
+
+function areaPath(prop) { return areaLabel(prop) === 'المنيا الجديدة' ? 'new-minya' : 'minya'; }
+
+function escapeRe(s) { return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+function stripLeading(text, words) {
+  let out = String(text || '').trim();
+  words.filter(Boolean).forEach((w) => {
+    out = out.replace(new RegExp('^\\s*' + escapeRe(w) + '\\s*'), '');
+  });
+  return out.replace(/^[\s\u2013\-\u2014\u00b7:,]+/, '').trim();
+}
+
+// العنوان اللي جوجل بيعرضه: النوع + المساحة + "للبيع في" + المنطقة، وبعده أوضح وصف للوحدة
+function buildSeoHead(prop) {
+  const size = sizeOf(prop);
+  return [prop.category || 'عقار', size ? size + 'م' : '', 'للبيع في ' + areaLabel(prop)].filter(Boolean).join(' ');
+}
+
+function trimToBudget(text, budget) {
+  const clean = String(text || '').trim();
+  if (clean.length <= budget) return clean;
+  let cut = clean.slice(0, budget);
+  const space = cut.lastIndexOf(' ');
+  if (space > 8) cut = cut.slice(0, space);
+  return cut.replace(/[\s\u2013\-\u2014\u00b7:,]+$/, '').trim();
+}
+
+function cleanTail(text, size) {
+  let out = String(text || '').replace(/\s+/g, ' ').trim();
+  if (size) out = out.split(size + 'م').join(' ').split(size).join(' ');
+  out = out.replace(/\s*[|\u00b7]\s*/g, ' ').replace(/\s*[\u2013\u2014]\s*/g, ' \u2013 ');
+  out = out.replace(/\s+/g, ' ').trim();
+  return out.replace(/^[\s\u2013\u2014|\u00b7:,]+/, '').replace(/[\s\u2013\u2014|\u00b7:,]+$/, '');
+}
+
+function buildSeoTitle(prop) {
+  const brand = ' | ' + SITE_NAME;
+  const head = buildSeoHead(prop);
+  const raw = String(prop.title || '').trim();
+  const size = sizeOf(prop);
+  const hasSale = /للبيع|للإيجار|للتمليك/.test(raw);
+  const hasArea = raw.includes(areaLabel(prop));
+  const budget = 70 - brand.length;
+  if (hasSale && hasArea) {
+    const base = trimToBudget(raw, budget);
+    return (base || head) + brand;
+  }
+  const tail = cleanTail(stripLeading(raw, [prop.category, size ? size + 'م' : '', size]), size);
+  const sep = ' — ';
+  const room = budget - head.length - sep.length;
+  if (tail && room >= 10) {
+    const cut = trimToBudget(tail, room);
+    if (cut.length >= 8) return head + sep + cut + brand;
+  }
+  return head + brand;
+}
+
 function buildDescription(prop) {
-  const parts = [prop.title];
+  const bits = [buildSeoHead(prop)];
   const price = formatPrice(prop);
-  if (price) parts.push(price);
-  if (prop.locationCategory) parts.push(prop.locationCategory);
-  if (prop.finishing) parts.push('تشطيب ' + prop.finishing);
-  prop.meta.slice(0, 2).forEach((m) => parts.push(m));
-  let text = parts.join(' • ');
-  if (text.length > 155) text = text.slice(0, 152).trimEnd() + '...';
+  if (price) bits.push(price);
+  if (prop.finishing) bits.push('تشطيب ' + String(prop.finishing).replace(/^تشطيب\s*/, ''));
+  const rooms = roomsOf(prop);
+  if (rooms) bits.push(rooms + ' غرف');
+  const extra = prop.bullets.find((b) => !/^المساحة/.test(b) && !/\d{1,2}\s*(?:غرفة|غرف)/.test(b));
+  if (extra) bits.push(extra);
+  bits.push('كود الوحدة ' + prop.id);
+  let text = bits.join(' · ');
+  if (text.length > 158) text = text.slice(0, 155).trimEnd() + '\u2026';
   return text;
 }
 
@@ -345,7 +419,7 @@ function footerHTML() {
 
 function renderPropertyPage(origin, prop, photos) {
   const canonical = BASE_URL + '/property/' + encodeURIComponent(prop.id);
-  const title = prop.title + ' | ' + SITE_NAME;
+  const title = buildSeoTitle(prop);
   const description = buildDescription(prop);
   const price = formatPrice(prop);
   const st = statusInfo(prop);
@@ -413,8 +487,14 @@ function renderPropertyPage(origin, prop, photos) {
 ${footerHTML()}`;
 
   const images = photos.slice(0, 6);
-  const jsonLd = {
-    '@context': 'https://schema.org',
+  const propSize = sizeOf(prop);
+  const propRooms = roomsOf(prop);
+  const additionalProperty = [];
+  if (propSize) additionalProperty.push({ '@type': 'PropertyValue', name: 'المساحة', value: propSize, unitCode: 'MTK', unitText: 'متر مربع' });
+  if (propRooms) additionalProperty.push({ '@type': 'PropertyValue', name: 'عدد الغرف', value: propRooms });
+  if (prop.finishing) additionalProperty.push({ '@type': 'PropertyValue', name: 'التشطيب', value: prop.finishing });
+  if (prop.area) additionalProperty.push({ '@type': 'PropertyValue', name: 'المنطقة', value: prop.area });
+  const productJsonLd = {
     '@type': 'Product',
     name: prop.title,
     description,
@@ -438,8 +518,18 @@ ${footerHTML()}`;
         addressRegion: 'محافظة المنيا',
         addressCountry: 'EG'
       }
-    } : {})
+    } : {}),
+    ...(additionalProperty.length ? { additionalProperty } : {})
   };
+  const breadcrumbJsonLd = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: BASE_URL + '/' },
+      { '@type': 'ListItem', position: 2, name: 'عقارات ' + areaLabel(prop), item: BASE_URL + '/area/' + areaPath(prop) },
+      { '@type': 'ListItem', position: 3, name: prop.title, item: canonical }
+    ]
+  };
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [productJsonLd, breadcrumbJsonLd] };
 
   return pageShell({
     title,
@@ -537,4 +627,4 @@ module.exports = async (req, res) => {
 };
 
 // للاختبار فقط
-module.exports._internals = { rowToProperty, buildDescription, renderPropertyPage, render404, formatPrice, waLink };
+module.exports._internals = { rowToProperty, buildDescription, buildSeoTitle, buildSeoHead, sizeOf, roomsOf, renderPropertyPage, render404, formatPrice, waLink };

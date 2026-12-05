@@ -16,7 +16,7 @@
 const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
 const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
-const BASE_URL = 'https://capital-home.vercel.app';
+const BASE_URL = 'https://www.capitalhome-eg.com';
 const SITE_NAME = 'كابيتال هوم';
 
 // نفس منطق normalizeLocationCategory اللي في index.html بالظبط:
@@ -199,6 +199,7 @@ function applyAreaPage(html, area, slug, props) {
 
 function pickOrigin(req) {
   const host = String((req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '').split(',')[0].trim();
+  if (host === 'capitalhome-eg.com') return 'https://www.capitalhome-eg.com';
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(host) ? 'https://' + host : BASE_URL;
 }
 

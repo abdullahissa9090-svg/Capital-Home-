@@ -6,7 +6,7 @@
 const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
 const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
-const BASE_URL = 'https://capital-home.vercel.app';
+const BASE_URL = 'https://www.capitalhome-eg.com';
 
 const PAYMENT_PLAN_KEYWORDS = [
   ['offer', 'الأوفر'],

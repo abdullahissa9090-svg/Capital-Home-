@@ -360,7 +360,7 @@ function footerHTML() {
 function miniCard(origin, p) {
   const price = formatPrice(p);
   return `<a class="mini" href="/property/${encodeURIComponent(p.id)}">
-  ${p.image ? `<img src="${esc(toAbsolute(origin, p.image))}" alt="${esc(p.title)}" loading="lazy" width="74" height="56">` : '<div class="ph">صور</div>'}
+  ${p.image ? `<img src="${esc(toAbsolute(origin, p.image))}" alt="${esc(p.title)}" loading="lazy" width="74" height="56" onerror="this.onerror=null;var d=document.createElement('div');d.className='ph';d.textContent='صور';this.replaceWith(d)">` : '<div class="ph">صور</div>'}
   <div>
     <h3>${esc(p.title)}</h3>
     <div class="p">${esc(price)}</div>

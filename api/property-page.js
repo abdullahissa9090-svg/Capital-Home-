@@ -1,24 +1,24 @@
 // /api/property-page.js
-// معاينة الرابط (Link Preview) لصفحات العقارات /property/:id
+// صفحة الوحدة (/property/:id) — صفحة حقيقية بسيرفر-سايد لكل عقار.
 //
-// المشكلة: لما رابط عقار يتبعت في واتساب أو فيسبوك أو تليجرام، الـ crawler
-// بتاعهم بيقرا الـ HTML الأولي بس ومبيشغّلش الجافاسكريبت، فكان بيشوف عنوان
-// وصورة الموقع العامة لكل العقارات.
+// قبل كده كان كل لينك عقار بيرجّع نفس HTML الصفحة الرئيسية: نفس العنوان والوصف
+// والكانونيكال وصورة المشاركة، والزائر بيشوف صفحة فيها الرئيسية كلها. النتيجة:
+// جوجل بيشوف صفحة رئيسية مكررة 75 مرة، وواتساب/فيسبوك بيعرضوا صورة البراند
+// بدل صورة الوحدة، ومفيش أي زرار تواصل جنب السعر.
 //
-// الحل: الـ vercel.json بيوجّه طلبات الـ crawlers دي بس (بحسب User-Agent) لهنا.
-// الدالة بتقرا العقار من نفس Google Sheet اللي بيقرا منه الموقع، وبتحط
-// عنوانه وسعره وأول صورة له في وسوم الـ meta داخل نفس index.html بالظبط.
-// الزوار العاديين ومحركات البحث مبيعدّوش من هنا خالص، فمفيش أي تغيير عليهم.
-//
-// أي فشل (الشيت مش متاح، العقار مش موجود...) بيرجّع الصفحة العامة زي ما هي.
+// الدالة دي بترجّع صفحة مستقلة للوحدة: عنوان ووصف وكانونيكال وOG خاصين بيها،
+// H1 باسم الوحدة، السعر، الصور، التفاصيل، زرار واتساب برسالة جاهزة فيها كود
+// الوحدة واسمها وسعرها، وProduct schema للوحدة دي بس. أي كود مش موجود في
+// الشيت بيرجّع 404 حقيقي بدل الصفحة الرئيسية.
 
 const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
 const SHEET_GID = '0';
-const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
+const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}&headers=1`;
 const BASE_URL = 'https://capital-home.vercel.app';
 const SITE_NAME = 'كابيتال هوم';
+const PHONE = '+201555086599';
+const PHONE_DISPLAY = '015 5508 6599';
 
-// نفس قواعد الـ id اللي في الموقع (حروف وأرقام وعربي و _ - . ومسافة)
 const ID_RE = /^[\w\-. \u0600-\u06FF]{1,60}$/;
 
 const PAYMENT_PLAN_KEYWORDS = [
@@ -27,6 +27,12 @@ const PAYMENT_PLAN_KEYWORDS = [
   ['remaining', 'المتبقي'],
   ['value', 'قيمة القسط']
 ];
+
+// تصحيحات عرض بسيطة لبعض القيم المكتوبة في الشيت (من غير تعديل الشيت نفسه)
+const FINISHING_FIXES = {
+  'علطوب': 'على الطوب',
+  'علي الطوب': 'على الطوب'
+};
 
 function resolveColumnKey(label) {
   const raw = String(label || '').trim();
@@ -45,13 +51,17 @@ function cellText(cell) {
   return cell.f !== null && cell.f !== undefined ? String(cell.f).trim() : '';
 }
 
-function escapeAttr(str) {
-  return String(str)
+function esc(str) {
+  return String(str == null ? '' : str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function jsonForScript(obj) {
+  return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/-->/g, '--\\u003e');
 }
 
 async function fetchText(url, ms) {
@@ -66,12 +76,86 @@ async function fetchText(url, ms) {
   }
 }
 
-async function findProperty(id) {
-  const text = await fetchText(SHEET_GVIZ_URL, 6000);
+function parseGviz(text) {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end < start) throw new Error('bad gviz response');
-  const data = JSON.parse(text.substring(start, end + 1));
+  return JSON.parse(text.substring(start, end + 1));
+}
+
+function parseBulletList(raw) {
+  if (!raw) return [];
+  let text = String(raw).replace(/\\n/g, '\n').replace(/\\(?=\S)/g, '\n');
+  if (!text.includes('\n') && (text.match(/\|/g) || []).length >= 2) text = text.replace(/\|/g, '\n');
+  return text.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
+function parseMetaList(raw) {
+  if (!raw) return [];
+  const text = String(raw).trim();
+  if (text.startsWith('[') && text.endsWith(']')) {
+    const quoted = [...text.matchAll(/"(.*?)"/g)].map((m) => m[1].trim()).filter(Boolean);
+    if (quoted.length) return quoted;
+  }
+  return text.split('|').map((x) => x.trim()).filter(Boolean);
+}
+
+function parseSheetDate(raw) {
+  const s = String(raw || '').trim();
+  const gviz = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})\)$/);
+  if (gviz) return new Date(Number(gviz[1]), Number(gviz[2]), Number(gviz[3]));
+  return null;
+}
+
+function formatDate(date) {
+  if (!date) return '';
+  try {
+    return date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+  } catch (e) {
+    return '';
+  }
+}
+
+function normalizeLocation(loc) {
+  const clean = String(loc || '').trim();
+  if (!clean) return '';
+  if (clean.includes('المنيا')) return clean.includes('الجديدة') ? 'المنيا الجديدة' : 'المنيا';
+  return clean;
+}
+
+function rowToProperty(get) {
+  const id = get('id');
+  const title = get('title');
+  const category = get('category');
+  if (!id || !title || !category) return null;
+  const statusRaw = get('status').toLowerCase();
+  const finishing = get('finishing');
+  return {
+    id,
+    category,
+    title,
+    price: Number(String(get('price')).replace(/[^\d.]/g, '')) || 0,
+    priceText: get('pricetext'),
+    locationCategory: get('locationcategory'),
+    area: normalizeLocation(get('locationcategory')),
+    finishing: FINISHING_FIXES[finishing] || finishing,
+    image: get('image'),
+    meta: parseMetaList(get('meta')),
+    bullets: parseBulletList(get('bullets')),
+    contactText: get('customcontacttext'),
+    sold: statusRaw === 'sold' || statusRaw.includes('مباع'),
+    negotiating: statusRaw === 'negotiating' || statusRaw === 'negotiation' || statusRaw.includes('التفاوض'),
+    offer: get('offer'),
+    paid: get('paid'),
+    remaining: get('remaining'),
+    installment: get('value'),
+    priceUpdated: parseSheetDate(get('priceupdated'))
+  };
+}
+
+// بيرجّع { prop, others } — others = وحدات متاحة تانية (نفس المنطقة الأول)
+async function loadProperty(id) {
+  const data = parseGviz(await fetchText(SHEET_GVIZ_URL, 6000));
   const cols = (data && data.table && data.table.cols) || [];
   const rows = (data && data.table && data.table.rows) || [];
   const map = {};
@@ -79,127 +163,369 @@ async function findProperty(id) {
     const k = resolveColumnKey(c && c.label);
     if (k && !(k in map)) map[k] = i;
   });
-  if (map.id === undefined) return null;
-  const get = (r, k) => (map[k] === undefined ? '' : cellText(r && r.c && r.c[map[k]]));
-  for (const r of rows) {
-    if (get(r, 'id').replace(/[^\w\-. \u0600-\u06FF]/g, '') !== id) continue;
-    const title = get(r, 'title');
-    if (!title) return null;
-    const status = get(r, 'status').toLowerCase();
-    return {
-      id,
-      title,
-      price: get(r, 'price'),
-      priceText: get(r, 'pricetext'),
-      locationCategory: get(r, 'locationcategory'),
-      finishing: get(r, 'finishing'),
-      image: get(r, 'image'),
-      meta: get(r, 'meta'),
-      sold: status === 'sold' || status.includes('مباع')
-    };
+  if (map.id === undefined) throw new Error('sheet_unreachable');
+  const make = (r) => rowToProperty((k) => (map[k] === undefined ? '' : cellText(r && r.c && r.c[map[k]])));
+
+  const all = rows.map(make).filter(Boolean);
+  const prop = all.find((p) => p.id === id) || null;
+  if (!prop) return { prop: null, others: [] };
+
+  const pool = all.filter((p) => p.id !== prop.id && !p.sold);
+  const sameArea = pool.filter((p) => p.area && p.area === prop.area);
+  const picked = sameArea.concat(pool.filter((p) => !sameArea.includes(p))).slice(0, 3);
+  return { prop, others: picked };
+}
+
+async function loadPhotos(origin, prop) {
+  const out = [];
+  try {
+    const gallery = JSON.parse(await fetchText(origin + '/photo-gallery.json', 4000));
+    const list = (gallery && gallery.galleries && gallery.galleries[prop.id]) || [];
+    list.forEach((p) => {
+      const abs = toAbsolute(origin, p);
+      if (abs) out.push(abs);
+    });
+  } catch (e) { /* الشيت فيه صورة احتياطية */ }
+  if (!out.length) {
+    const abs = toAbsolute(origin, prop.image);
+    if (abs) out.push(abs);
   }
-  return null;
+  return out;
+}
+
+function toAbsolute(origin, p) {
+  const v = String(p || '').trim();
+  if (!v) return '';
+  if (/^https:\/\//i.test(v)) return v;
+  if (/^http:\/\//i.test(v) || v.startsWith('//')) return '';
+  return origin + (v.startsWith('/') ? v : '/' + v);
 }
 
 function formatPrice(prop) {
   if (prop.priceText) return prop.priceText;
-  const n = Number(String(prop.price).replace(/[^\d.]/g, ''));
-  if (n > 0) return n.toLocaleString('en-US') + ' جنيه';
-  return '';
+  if (prop.price > 0) return prop.price.toLocaleString('en-US') + ' جنيه';
+  return 'تواصل لمعرفة السعر';
 }
 
 function buildDescription(prop) {
-  const parts = [];
-  if (prop.sold) parts.push('تم بيع هذه الوحدة');
+  const parts = [prop.title];
   const price = formatPrice(prop);
   if (price) parts.push(price);
   if (prop.locationCategory) parts.push(prop.locationCategory);
-  if (prop.finishing) parts.push(prop.finishing);
-  const metaItems = String(prop.meta || '')
-    .split('|')
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .slice(0, 3);
-  parts.push(...metaItems);
+  if (prop.finishing) parts.push('تشطيب ' + prop.finishing);
+  prop.meta.slice(0, 2).forEach((m) => parts.push(m));
   let text = parts.join(' • ');
-  if (text.length > 190) text = text.slice(0, 187).trimEnd() + '...';
-  return text || 'تفاصيل العقار على كابيتال هوم';
+  if (text.length > 155) text = text.slice(0, 152).trimEnd() + '...';
+  return text;
 }
 
-function absoluteImage(origin, path) {
-  const p = String(path || '').trim();
-  if (!p) return '';
-  if (/^https:\/\//i.test(p)) return p;
-  if (/^http:\/\//i.test(p) || p.startsWith('//')) return '';
-  return origin + (p.startsWith('/') ? p : '/' + p);
+function waLink(prop) {
+  const price = formatPrice(prop);
+  const msg = `مرحبًا كابيتال هوم، عايز أستفسر عن الوحدة كود ${prop.id}: ${prop.title}${price ? ' - ' + price : ''}`;
+  return 'https://wa.me/' + PHONE.replace('+', '') + '?text=' + encodeURIComponent(msg);
 }
 
-async function pickImage(origin, prop) {
-  try {
-    const gallery = JSON.parse(await fetchText(origin + '/photo-gallery.json', 4000));
-    const first = gallery && gallery.galleries && gallery.galleries[prop.id] && gallery.galleries[prop.id][0];
-    const abs = absoluteImage(origin, first);
-    if (abs) return abs;
-  } catch (e) { /* نكمل للصورة اللي في الشيت */ }
-  return absoluteImage(origin, prop.image);
+function statusInfo(prop) {
+  if (prop.sold) return { key: 'sold', label: 'تم البيع', cls: 'badge-sold' };
+  if (prop.negotiating) return { key: 'negotiating', label: 'تحت التفاوض', cls: 'badge-negotiating' };
+  return { key: 'available', label: 'متاحة', cls: 'badge-available' };
 }
 
-// يستبدل قيمة content في وسم meta واحد معروف مكانه. بيرجّع { html, ok }
-function setMeta(html, attr, name, content) {
-  const re = new RegExp('(<meta\\s+' + attr + '="' + name.replace(/[:.]/g, '\\$&') + '"\\s+content=")[^"]*(")');
-  if (!re.test(html)) return { html, ok: false };
-  return { html: html.replace(re, (m, a, b) => a + escapeAttr(content) + b), ok: true };
+const PAGE_CSS = `
+:root{--bg:#0c0c0e;--card:#141417;--gold:#d4af37;--blue:#38bdf8;--green:#22c55e;--wa:#25d366;--txt:#f4f4f5;--muted:#a1a1aa;--line:rgba(212,175,55,.14)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;line-height:1.7;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1060px;margin:0 auto;padding:0 16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px}
+.brand img{width:34px;height:34px;border-radius:8px}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
+.pill-wa{background:var(--wa);color:#04210f;border-color:transparent}
+.pill-call{border-color:rgba(212,175,55,.4);color:var(--gold)}
+.crumbs{font-size:12px;color:var(--muted);padding:14px 0 6px}
+.crumbs a{color:var(--muted)}
+.crumbs span{color:var(--gold)}
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:22px;align-items:start;padding:10px 0 8px}
+@media(max-width:860px){.grid{grid-template-columns:1fr;gap:16px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.gallery{position:relative;background:#0a0a0b}
+.gallery-main{width:100%;height:auto;aspect-ratio:4/3;max-height:380px;object-fit:cover;display:block}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px}
+.thumbs img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;opacity:.85}
+.thumbs img:hover{opacity:1}
+.no-photo{aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--gold);background:linear-gradient(160deg,#111114,#1a1a1f);font-weight:700;font-size:14px;text-align:center;padding:20px}
+.no-photo small{color:var(--muted);font-weight:600;font-size:12px}
+.body{padding:18px 18px 20px}
+h1{font-size:22px;line-height:1.45;margin:0 0 10px;font-weight:800}
+@media(max-width:860px){h1{font-size:19px}}
+.price{font-size:26px;font-weight:800;color:var(--blue);margin:2px 0 6px}
+@media(max-width:860px){.price{font-size:23px}}
+.price small{font-size:12px;color:var(--muted);font-weight:600;display:block;margin-top:2px}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.chip{font-size:12px;font-weight:700;padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);color:#d4d4d8}
+.badge{font-size:12px;font-weight:800;padding:6px 12px;border-radius:10px}
+.badge-available{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+.badge-negotiating{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.badge-sold{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.35)}
+.cta{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:15px;padding:15px 18px;border-radius:14px;border:1px solid transparent;text-align:center}
+.btn-wa{background:var(--wa);color:#04210f}
+.btn-call{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#fff;font-size:14px;padding:12px 18px}
+.btn-gold{background:linear-gradient(90deg,var(--gold),#b8952b);color:#0c0c0e}
+.btn-ghost{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#fff;font-size:14px;padding:12px 18px}
+.section{margin-top:18px}
+.section h2{font-size:15px;margin:0 0 10px;font-weight:800;color:#fff}
+.plan{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(max-width:520px){.plan{grid-template-columns:1fr}}
+.plan div{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px 12px;font-size:13px}
+.plan b{display:block;color:var(--gold);font-size:12px;margin-bottom:2px;font-weight:700}
+ul.bullets{margin:0;padding:0 18px 0 0;list-style:none}
+ul.bullets li{position:relative;padding-right:16px;margin-bottom:8px;font-size:14px;color:#e4e4e7}
+ul.bullets li::before{content:'';position:absolute;right:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.side .card{padding:16px}
+.side h2{font-size:15px;margin:0 0 12px}
+.mini{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.mini:last-child{border-bottom:0;padding-bottom:0}
+.mini img,.mini .ph{width:74px;height:56px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:#1b1b1f;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:11px;font-weight:700}
+.mini h3{font-size:13px;margin:0 0 3px;font-weight:700;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mini .p{font-size:13px;font-weight:800;color:var(--blue)}
+.mini .l{font-size:11px;color:var(--muted)}
+.foot{border-top:1px solid rgba(255,255,255,.07);margin-top:26px;padding:20px 0 34px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.foot a{color:var(--gold)}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.msg{max-width:560px;margin:60px auto;text-align:center;padding:0 16px}
+.msg .icon{font-size:40px;margin-bottom:10px}
+.msg h1{font-size:22px;margin-bottom:8px}
+.msg p{color:var(--muted);font-size:14px;margin-bottom:18px}
+`;
+
+function pageShell({ title, description, canonical, image, robots, jsonLd, body, origin }) {
+  return `<!DOCTYPE html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<meta name="robots" content="${esc(robots)}">
+<link rel="canonical" href="${esc(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(canonical)}">
+<meta property="og:site_name" content="${esc(SITE_NAME)}">
+<meta property="og:locale" content="ar_EG">
+${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:image" content="${esc(image)}">\n` : ''}<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="theme-color" content="#0c0c0e">
+<meta name="geo.region" content="EG-MN">
+<meta name="geo.placename" content="المنيا">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<link rel="preload" as="style" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>${PAGE_CSS}</style>
+${jsonLd ? `<script type="application/ld+json">${jsonForScript(jsonLd)}</script>` : ''}
+</head>
+<body>
+<div class="wrap">
+${body}
+</div>
+</body>
+</html>`;
 }
 
-function applyPreview(html, prop, imageUrl) {
+function headerHTML() {
+  return `<div class="top">
+  <a class="brand" href="/"><img src="/brand-logo-144.webp" alt="كابيتال هوم" width="34" height="34"> كابيتال هوم</a>
+  <div class="top-actions">
+    <a class="pill pill-call" href="tel:${PHONE}">📞 <span dir="ltr">${PHONE_DISPLAY}</span></a>
+    <a class="pill pill-wa" href="https://wa.me/${PHONE.replace('+', '')}" rel="noopener">واتساب</a>
+  </div>
+</div>`;
+}
+
+function footerHTML() {
+  return `<div class="foot">
+  <div>كابيتال هوم — عقارات المنيا والمنيا الجديدة · <a href="tel:${PHONE}"><span dir="ltr">${PHONE_DISPLAY}</span></a></div>
+  <div><a href="/">كل الوحدات</a> · <a href="/area/minya">عقارات المنيا</a> · <a href="/area/new-minya">عقارات المنيا الجديدة</a></div>
+</div>`;
+}
+
+function miniCard(origin, p) {
+  const price = formatPrice(p);
+  return `<a class="mini" href="/property/${encodeURIComponent(p.id)}">
+  ${p.image ? `<img src="${esc(toAbsolute(origin, p.image))}" alt="${esc(p.title)}" loading="lazy" width="74" height="56">` : '<div class="ph">صور</div>'}
+  <div>
+    <h3>${esc(p.title)}</h3>
+    <div class="p">${esc(price)}</div>
+    <div class="l">${esc(p.locationCategory || '')}</div>
+  </div>
+</a>`;
+}
+
+function renderPropertyPage(origin, prop, photos, others) {
+  const canonical = BASE_URL + '/property/' + encodeURIComponent(prop.id);
   const title = prop.title + ' | ' + SITE_NAME;
   const description = buildDescription(prop);
-  const url = BASE_URL + '/property/' + encodeURIComponent(prop.id);
-  const missing = [];
-  const set = (attr, name, content) => {
-    const r = setMeta(html, attr, name, content);
-    if (!r.ok) missing.push(name);
-    html = r.html;
+  const price = formatPrice(prop);
+  const st = statusInfo(prop);
+  const mainImage = photos[0] || '';
+  const wa = waLink(prop);
+  const updated = prop.priceUpdated ? formatDate(prop.priceUpdated) : '';
+
+  const thumbs = photos.slice(1, 5).map((src, i) =>
+    `<img src="${esc(src)}" alt="${esc(prop.title)} - صورة ${i + 2}" loading="lazy" width="200" height="150">`
+  ).join('');
+
+  const galleryHTML = mainImage
+    ? `<div class="gallery"><img class="gallery-main" src="${esc(mainImage)}" alt="${esc(prop.title)}" loading="eager" fetchpriority="high" width="800" height="600">${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}</div>`
+    : `<div class="no-photo">صور الوحدة تتوفر عند الطلب على واتساب<small>كود الوحدة: ${esc(prop.id)}</small></div>`;
+
+  const chips = [];
+  if (prop.category) chips.push('🏠 ' + prop.category);
+  prop.meta.forEach((m) => chips.push(m));
+  if (prop.finishing) chips.push('🧱 ' + prop.finishing);
+  if (prop.locationCategory) chips.push('📍 ' + prop.locationCategory);
+
+  const planRows = [
+    ['الأوفر', prop.offer],
+    ['المدفوع', prop.paid],
+    ['المتبقي', prop.remaining],
+    ['قيمة القسط', prop.installment]
+  ].filter(([, v]) => v);
+  const planHTML = planRows.length
+    ? `<div class="section"><h2>خطة السداد</h2><div class="plan">${planRows.map(([k, v]) => `<div><b>${esc(k)}</b>${esc(v)}</div>`).join('')}</div></div>`
+    : '';
+
+  const bulletsHTML = prop.bullets.length
+    ? `<div class="section"><h2>التفاصيل الكاملة</h2><ul class="bullets">${prop.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>`
+    : '';
+
+  const ctaHTML = prop.sold
+    ? `<div class="cta">
+    <a class="btn btn-gold" href="/">شوف وحدات متاحة تانية</a>
+    <a class="btn btn-call" href="tel:${PHONE}">📞 اسأل عن وحدة مشابهة</a>
+  </div>`
+    : `<div class="cta">
+    <a class="btn btn-wa" href="${esc(wa)}" rel="noopener">💬 اسأل عن الوحدة على واتساب</a>
+    <a class="btn btn-call" href="tel:${PHONE}">📞 اتصال مباشر بالمكتب</a>
+  </div>`;
+
+  const body = `${headerHTML()}
+<div class="crumbs"><a href="/">الرئيسية</a> › <a href="/area/${prop.area === 'المنيا الجديدة' ? 'new-minya' : 'minya'}">عقارات ${esc(prop.area || 'المنيا')}</a> › <span>${esc(prop.title)}</span></div>
+<div class="grid">
+  <div>
+    <div class="card">
+      ${galleryHTML}
+      <div class="body">
+        <div class="badges"><span class="badge ${st.cls}">${st.label}</span></div>
+        <h1>${esc(prop.title)}</h1>
+        <div class="price">${esc(price)}${updated ? `<small>آخر تحديث للسعر: ${esc(updated)}</small>` : ''}</div>
+        <div class="badges">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>
+        ${ctaHTML}
+        <div class="note">كود الوحدة: ${esc(prop.id)} — التفاصيل والسعر بيتأكدوا معاك قبل أي معاينة.</div>
+        ${planHTML}
+        ${bulletsHTML}
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h2>${prop.sold ? 'وحدات متاحة تانية' : 'وحدات ممكن تعجبك'}</h2>
+      ${others.length ? others.map((p) => miniCard(origin, p)).join('') : '<div class="note">شوف كل الوحدات المتاحة على الصفحة الرئيسية.</div>'}
+      <a class="btn btn-ghost" style="margin-top:14px" href="/">شوف كل الوحدات المتاحة</a>
+    </div>
+  </div>
+</div>
+${footerHTML()}`;
+
+  const images = photos.slice(0, 6);
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: prop.title,
+    description,
+    sku: prop.id,
+    category: prop.category,
+    url: canonical,
+    ...(images.length ? { image: images } : {}),
+    brand: { '@type': 'Brand', name: SITE_NAME },
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'EGP',
+      price: prop.price || 0,
+      availability: prop.sold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+      url: canonical,
+      seller: { '@type': 'RealEstateAgent', name: SITE_NAME, telephone: PHONE }
+    },
+    ...(prop.locationCategory ? {
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: prop.locationCategory,
+        addressRegion: 'محافظة المنيا',
+        addressCountry: 'EG'
+      }
+    } : {})
   };
 
-  html = html.replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeAttr(title) + '</title>');
-  set('name', 'description', description);
-  set('property', 'og:title', title);
-  set('property', 'og:description', description);
-  set('property', 'og:url', url);
-  set('name', 'twitter:title', title);
-  set('name', 'twitter:description', description);
-  html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, (m, a, b) => a + escapeAttr(url) + b);
-
-  if (imageUrl) {
-    set('property', 'og:image', imageUrl);
-    set('name', 'twitter:image', imageUrl);
-    // أبعاد صورة الموقع العامة مش بتنطبق على صورة العقار
-    html = html.replace(/<meta\s+property="og:image:(width|height)"\s+content="[^"]*"\s*>\s*/g, '');
-  }
-  return { html, missing };
+  return pageShell({
+    title,
+    description,
+    canonical,
+    image: mainImage,
+    robots: prop.sold ? 'noindex, follow' : 'index, follow, max-image-preview:large',
+    jsonLd,
+    body,
+    origin
+  });
 }
 
-// صفحة بسيطة جدًا لو مقدرناش نجيب index.html: الـ crawler بيقرا الوسوم،
-// وأي إنسان بيوصل لها بيتحوّل فورًا لصفحة العقار العادية.
-function minimalPage(prop, imageUrl) {
-  const title = prop.title + ' | ' + SITE_NAME;
-  const description = buildDescription(prop);
-  const url = BASE_URL + '/property/' + encodeURIComponent(prop.id);
-  const target = '/?property=' + encodeURIComponent(prop.id);
-  return `<!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-<title>${escapeAttr(title)}</title>
-<meta name="description" content="${escapeAttr(description)}">
-<link rel="canonical" href="${escapeAttr(url)}">
-<meta property="og:type" content="website">
-<meta property="og:title" content="${escapeAttr(title)}">
-<meta property="og:description" content="${escapeAttr(description)}">
-<meta property="og:url" content="${escapeAttr(url)}">
-<meta property="og:site_name" content="${SITE_NAME}">
-${imageUrl ? `<meta property="og:image" content="${escapeAttr(imageUrl)}">\n` : ''}<meta name="twitter:card" content="summary_large_image">
-<meta http-equiv="refresh" content="0;url=${escapeAttr(target)}">
-</head><body><script>location.replace(${JSON.stringify(target)});</script></body></html>`;
+function render404(origin) {
+  const body = `${headerHTML()}
+<div class="msg">
+  <div class="icon">🔍</div>
+  <h1>الوحدة دي مش متاحة</h1>
+  <p>الكود مش موجود عندنا أو الوحدة اتشالت من القائمة. شوف الوحدات المتاحة دلوقتي على الصفحة الرئيسية.</p>
+  <a class="btn btn-gold" href="/">شوف كل الوحدات المتاحة</a>
+</div>
+${footerHTML()}`;
+  return pageShell({
+    title: 'الوحدة مش متاحة | ' + SITE_NAME,
+    description: 'الوحدة المطلوبة مش موجودة على كابيتال هوم. تصفح الوحدات المتاحة للبيع في المنيا والمنيا الجديدة.',
+    canonical: BASE_URL + '/',
+    image: '',
+    robots: 'noindex, follow',
+    jsonLd: null,
+    body,
+    origin
+  });
+}
+
+function renderUnavailable(origin) {
+  const body = `${headerHTML()}
+<div class="msg">
+  <div class="icon">⏳</div>
+  <h1>الصفحة مش متاحة دلوقتي</h1>
+  <p>حصلت مشكلة مؤقتة في تحميل بيانات الوحدة. جرّب تحديث الصفحة بعد شوية.</p>
+  <a class="btn btn-gold" href="/">رجوع للصفحة الرئيسية</a>
+</div>
+${footerHTML()}`;
+  return pageShell({
+    title: 'الصفحة مش متاحة دلوقتي | ' + SITE_NAME,
+    description: 'مشكلة مؤقتة في تحميل بيانات الوحدة على كابيتال هوم.',
+    canonical: BASE_URL + '/',
+    image: '',
+    robots: 'noindex, follow',
+    jsonLd: null,
+    body,
+    origin
+  });
 }
 
 function pickOrigin(req) {
@@ -207,7 +533,7 @@ function pickOrigin(req) {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(host) ? 'https://' + host : BASE_URL;
 }
 
-function sendHtml(res, status, html, cache) {
+function send(res, status, html, cache) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', cache);
@@ -216,45 +542,32 @@ function sendHtml(res, status, html, cache) {
 }
 
 const CACHE_OK = 'public, s-maxage=600, stale-while-revalidate=3600';
-const CACHE_FALLBACK = 'public, s-maxage=60, stale-while-revalidate=300';
+const CACHE_404 = 'public, s-maxage=300, stale-while-revalidate=3600';
 
 module.exports = async (req, res) => {
+  const origin = pickOrigin(req);
   let id = '';
   try {
     const q = new URL(req.url, 'http://local').searchParams.get('id') || '';
     id = decodeURIComponent(q).trim();
   } catch (e) { id = ''; }
 
-  const origin = pickOrigin(req);
-  let baseHtml = '';
+  if (!ID_RE.test(id)) return send(res, 404, render404(origin), CACHE_404);
+
+  let loaded;
   try {
-    baseHtml = await fetchText(origin + '/index.html', 6000);
+    loaded = await loadProperty(id);
   } catch (e) {
-    console.error('property-page: index.html fetch failed:', e && e.message);
+    console.error('property-page: sheet lookup failed:', e && e.message);
+    res.setHeader('Retry-After', '60');
+    return send(res, 503, renderUnavailable(origin), 'no-store');
   }
 
-  // id غير صالح أو الصفحة الأساسية مش متاحة => نرجّع الصفحة العامة كما هي (لو معانا)
-  let prop = null;
-  if (ID_RE.test(id)) {
-    try {
-      prop = await findProperty(id);
-    } catch (e) {
-      console.error('property-page: sheet lookup failed:', e && e.message);
-    }
-  }
+  if (!loaded.prop) return send(res, 404, render404(origin), CACHE_404);
 
-  if (!prop) {
-    if (baseHtml) return sendHtml(res, 200, baseHtml, CACHE_FALLBACK);
-    return sendHtml(res, 200, '<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><meta http-equiv="refresh" content="0;url=/"></head><body><script>location.replace("/");</script></body></html>', CACHE_FALLBACK);
-  }
-
-  const imageUrl = await pickImage(origin, prop);
-  if (!baseHtml) return sendHtml(res, 200, minimalPage(prop, imageUrl), CACHE_FALLBACK);
-
-  const { html, missing } = applyPreview(baseHtml, prop, imageUrl);
-  if (missing.length) console.error('property-page: meta tags not found in index.html:', missing.join(','));
-  return sendHtml(res, 200, html, CACHE_OK);
+  const photos = await loadPhotos(origin, loaded.prop);
+  return send(res, 200, renderPropertyPage(origin, loaded.prop, photos, loaded.others), CACHE_OK);
 };
 
 // للاختبار فقط
-module.exports._internals = { applyPreview, buildDescription, minimalPage, findProperty, resolveColumnKey };
+module.exports._internals = { rowToProperty, buildDescription, renderPropertyPage, render404, formatPrice, waLink };

@@ -75,7 +75,18 @@ async function fetchPropertyIds() {
 
     if (!('id' in colIndexMap)) return [];
 
+    // بناخد الوحدات المتاحة بس: أي وحدة متباعة (status = sold) مش بتتحط في
+    // الخريطة، وصفحتها بترجّع noindex. الصفوف الناقصة (من غير كود أو عنوان أو
+    // قسم) بتتجاهل زي ما الموقع بيعمل بالظبط.
     return rows
+      .filter((r) => {
+        const id = getCell(r && r.c, colIndexMap, 'id');
+        const title = getCell(r && r.c, colIndexMap, 'title');
+        const category = getCell(r && r.c, colIndexMap, 'category');
+        if (!id || !title || !category) return false;
+        const status = getCell(r && r.c, colIndexMap, 'status').toLowerCase();
+        return !(status === 'sold' || status.includes('مباع'));
+      })
       .map((r) => getCell(r && r.c, colIndexMap, 'id'))
       .filter(Boolean);
   } finally {

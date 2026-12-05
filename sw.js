@@ -1,7 +1,7 @@
 // Service Worker - كابيتال هوم
 // إصدار الكاش: غيّر الرقم ده مع أي تحديث كبير للملفات الأساسية عشان
 // المتصفح يجبر تحميل نسخة جديدة بدل ما يفضل شايل القديمة.
-const CACHE_VERSION = 'v28-price-updated';
+const CACHE_VERSION = 'v29-property-pages';
 const SHELL_CACHE = `capital-home-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `capital-home-runtime-${CACHE_VERSION}`;
 const SHEET_CACHE = `capital-home-sheet-${CACHE_VERSION}`;
@@ -63,7 +63,7 @@ self.addEventListener('fetch', (event) => {
   // 0) لوحة إدارة الصور والـ API: مبنخزنهمش خالص ومبنتدخلش فيهم (لازم دايماً من السيرفر).
   //    وكمان بنمنع قاعدة التنقل تحت من إنها تحفظ صفحة الأدمن مكان index.html.
   if (url.origin === self.location.origin &&
-      (url.pathname.startsWith('/api/') || url.pathname.startsWith('/area/') || url.pathname === '/admin' || url.pathname.startsWith('/admin-photos'))) {
+      (url.pathname.startsWith('/api/') || url.pathname.startsWith('/area/') || url.pathname.startsWith('/property/') || url.pathname === '/admin' || url.pathname.startsWith('/admin-photos'))) {
     return;
   }
 
@@ -99,15 +99,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2) طلبات التنقل بين الصفحات (بما فيها روابط /property/:id النظيفة):
-  //    الموقع صفحة واحدة (SPA-like)، فكل تنقل بيرجع نفس index.html.
+  // 2) طلبات التنقل بين الصفحات:
   //    Network First مع fallback لآخر نسخة مخزنة من index.html.
+  //    بنخزّن نسخة الصفحة الرئيسية بس تحت مفتاح index.html — مش أي صفحة
+  //    تنقل (صفحة وحدة مثلاً) عشان منلوّثش نسخة الأوفلاين.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', clone));
+          const isHome = url.pathname === '/' || url.pathname === '/index.html';
+          if (isHome && response && response.ok) {
+            const clone = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', clone));
+          }
           return response;
         })
         .catch(() => caches.match('/index.html'))

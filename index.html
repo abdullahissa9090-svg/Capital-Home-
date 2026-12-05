@@ -455,6 +455,10 @@
         .tm-lb-img { display:block; width:min(100%, 720px); height:auto; border-radius:14px; border:1px solid rgba(212,175,55,.22); background:#0c0c0e; }
         @media (prefers-reduced-motion: reduce) { .tm-card { transition:none; } }
     </style>  
+    <style>
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
 </head>    
 
 <body class="text-white bg-bgMain scroll-smooth antialiased pb-16 pt-[52px] relative">  
@@ -491,9 +495,10 @@
     </div>
 
 
-    <button type="button" id="installAppBtn" class="hidden fixed bottom-24 right-6 z-40 items-center gap-2 bg-goldCustom text-black text-xs font-bold py-2.5 px-4 rounded-full shadow-xl transition-transform duration-300 hover:scale-105">
-        📲 ثبّت التطبيق
-    </button>
+    <div id="installAppCard" class="hidden fixed bottom-24 right-6 z-40 items-center gap-2 bg-bgCard border border-goldCustom/30 rounded-2xl shadow-xl p-2 max-w-[86vw]">
+        <button type="button" id="installAppBtn" class="flex items-center gap-2 bg-goldCustom text-black text-xs font-bold py-2.5 px-4 rounded-xl">📲 ثبّت التطبيق</button>
+        <button type="button" id="installAppClose" aria-label="إغلاق التنبيه" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs shrink-0">✕</button>
+    </div>
 
     <div class="fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
         <div class="absolute top-[-10%] right-[-10%] w-72 h-72 bg-goldCustom/[0.06] rounded-full blur-[100px]"></div>
@@ -639,15 +644,15 @@
             </div>
         </div>
 
-        <nav class="buttons sticky-nav bg-bgMain/80 border border-white/5 p-1.5 rounded-2xl flex gap-1.5 justify-between mb-10 max-w-2xl mx-auto shadow-lg flex-wrap" aria-label="أقسام العقارات">    
-            <button type="button" id="btnCat-الكل" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكل" aria-pressed="false">🏠 الكل</button>
-            <button type="button" id="btnCat-شقة" class="nav-btn active-btn flex-1 py-3 px-2 bg-bgCard border border-white/5 text-goldCustom rounded-xl font-bold text-sm transition-all duration-300" data-cat="شقة" aria-pressed="true">🏢 الشقق</button>    
-            <button type="button" id="btnCat-فيلا" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="فيلا" aria-pressed="false">🏡 الفيلل</button>    
-            <button type="button" id="btnCat-محل" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="محل" aria-pressed="false">🏪 المحلات</button>    
-            <button type="button" id="btnCat-أرض" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="أرض" aria-pressed="false">🌍 الأراضي</button>
-            <button type="button" id="btnCat-مول" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="مول" aria-pressed="false">🏬 المولات</button>
-            <button type="button" id="btnCat-الكمباوندات" class="nav-btn flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكمباوندات" aria-pressed="false">🏘️ الكمباوندات</button>
-            <button type="button" id="btnCat-المفضلة" class="nav-btn relative flex-1 py-3 px-2 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="المفضلة" aria-pressed="false">
+        <nav class="buttons sticky-nav bg-bgMain/80 border border-white/5 p-1.5 rounded-2xl flex flex-nowrap gap-1.5 justify-start md:justify-between mb-10 max-w-2xl mx-auto shadow-lg overflow-x-auto no-scrollbar" aria-label="أقسام العقارات">    
+            <button type="button" id="btnCat-الكل" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكل" aria-pressed="false">🏠 الكل</button>
+            <button type="button" id="btnCat-شقة" class="nav-btn active-btn shrink-0 py-3 px-3 bg-bgCard border border-white/5 text-goldCustom rounded-xl font-bold text-sm transition-all duration-300" data-cat="شقة" aria-pressed="true">🏢 الشقق</button>    
+            <button type="button" id="btnCat-فيلا" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="فيلا" aria-pressed="false">🏡 الفيلل</button>    
+            <button type="button" id="btnCat-محل" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="محل" aria-pressed="false">🏪 المحلات</button>    
+            <button type="button" id="btnCat-أرض" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="أرض" aria-pressed="false">🌍 الأراضي</button>
+            <button type="button" id="btnCat-مول" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="مول" aria-pressed="false">🏬 المولات</button>
+            <button type="button" id="btnCat-الكمباوندات" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكمباوندات" aria-pressed="false">🏘️ الكمباوندات</button>
+            <button type="button" id="btnCat-المفضلة" class="nav-btn relative shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="المفضلة" aria-pressed="false">
                 ❤️ المفضلة
                 <span id="favCountBadge" class="hidden absolute -top-1.5 -left-1.5 bg-favRed text-white text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center shadow-md">0</span>
             </button>
@@ -2414,6 +2419,16 @@
             wrapper.appendChild(msgEl);
         }
 
+        // الشيت أحياناً بيبقى فيه "يبدأ من 22,000 جنيه/م²" في عمود priceFromText،
+        // فكان النص بيطلع "يبدأ سعر المتر من يبدأ من 22,000 جنيه/م²". بنشيل البادئة.
+        function priceFromLabel(raw) {
+            let text = String(raw || '').trim();
+            if (!text) return '';
+            text = text.replace(/^يبدأ\s+سعر\s+المتر\s+من\s*/, '');
+            text = text.replace(/^يبدأ\s+من\s*/, '');
+            return 'يبدأ سعر المتر من ' + text;
+        }
+
         function renderCompoundBadges(items) {
             if (!items || items.length === 0) return '';
             return `<div class="flex flex-wrap gap-2 mt-3">${items.map(i =>
@@ -2564,7 +2579,7 @@
                         ${compound.location ? `<div class="text-zinc-400 mb-1">📍 ${compound.location}</div>` : ''}
                         ${compound.developer ? `<div class="text-zinc-400 mb-1">🏢 المطور: ${compound.developer}</div>` : ''}
                         ${mapButtonHTML}
-                        ${compound.priceFromText ? `<div class="text-xl font-extrabold text-priceBlue mt-4 mb-4">يبدأ سعر المتر من ${compound.priceFromText}</div>` : ''}
+                        ${compound.priceFromText ? `<div class="text-xl font-extrabold text-priceBlue mt-4 mb-4">${priceFromLabel(compound.priceFromText)}</div>` : ''}
                         ${compound.description ? `<p class="text-sm text-zinc-300 leading-relaxed mb-4">${compound.description}</p>` : ''}
                         ${compound.services.length ? `<h4 class="text-sm font-bold text-goldCustom mt-4 mb-1">🛎️ الخدمات</h4>${renderCompoundBadges(compound.services)}` : ''}
                         ${compound.unitTypes.length ? `<h4 class="text-sm font-bold text-goldCustom mt-4 mb-1">🏠 أنواع الوحدات</h4>${renderCompoundBadges(compound.unitTypes)}` : ''}
@@ -2643,11 +2658,11 @@
                         ${cardImageHTML}
                         <h3 class="text-xl font-bold text-white leading-tight mb-2 group-hover:text-goldCustom transition-colors">${compound.name}</h3>
                         ${compound.location ? `<div class="text-sm text-zinc-400 mb-2">📍 ${compound.location}</div>` : ''}
-                        ${compound.priceFromText ? `<div class="text-lg font-extrabold text-priceBlue mb-4">يبدأ سعر المتر من ${compound.priceFromText}</div>` : ''}
-                        <div class="w-full flex items-center justify-center gap-2 mt-auto pt-4 border-t border-white/5 text-xs text-zinc-500 font-bold uppercase tracking-wider group-hover:text-goldCustom transition-colors">
+                        ${compound.priceFromText ? `<div class="text-lg font-extrabold text-priceBlue mb-4">${priceFromLabel(compound.priceFromText)}</div>` : ''}
+                        <a href="/compound/${encodeURIComponent(compound.id)}" onclick="event.stopPropagation()" class="w-full flex items-center justify-center gap-2 mt-auto pt-4 border-t border-white/5 text-xs text-zinc-500 font-bold uppercase tracking-wider group-hover:text-goldCustom transition-colors">
                             عرض التفاصيل
                             <svg class="w-4 h-4 transform group-hover:translate-y-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
+                        </a>
                     </div>
                 `;
                 wrapper.appendChild(cardEl);
@@ -2738,16 +2753,25 @@
                         ${cardImageHTML}
                         <h3 class="text-xl font-bold text-white leading-tight mb-2 group-hover:text-goldCustom transition-colors">${mall.name}</h3>
                         ${mall.location ? `<div class="text-sm text-zinc-400 mb-2">📍 ${mall.location}</div>` : ''}
+                        ${mall.status ? `<div class="text-xs font-bold text-amber-400 mb-2">🚧 ${mall.status}</div>` : ''}
                         ${countHTML}
-                        ${mall.priceFromText ? `<div class="text-lg font-extrabold text-priceBlue mb-4">يبدأ سعر المتر من ${mall.priceFromText}</div>` : ''}
-                        <div class="w-full flex items-center justify-center gap-2 mt-auto pt-4 border-t border-white/5 text-xs text-zinc-500 font-bold uppercase tracking-wider group-hover:text-goldCustom transition-colors">
-                            عرض الوحدات المتاحة
+                        ${mall.priceFromText ? `<div class="text-lg font-extrabold text-priceBlue mb-4">${priceFromLabel(mall.priceFromText)}</div>` : ''}
+                        <a href="/mall/${encodeURIComponent(mall.id)}" onclick="event.stopPropagation()" class="w-full flex items-center justify-center gap-2 mt-auto pt-4 border-t border-white/5 text-xs text-zinc-500 font-bold uppercase tracking-wider group-hover:text-goldCustom transition-colors">
+                            عرض وحدات المول
                             <svg class="w-4 h-4 transform group-hover:translate-y-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
+                        </a>
                     </div>
                 `;
                 wrapper.appendChild(cardEl);
             });
+
+            // صفحة المولات فيها مول واحد دلوقتي، فالسطر ده بيمنع إن الصفحة تبان فاضية.
+            if (filtered.length < 3) {
+                const noteEl = document.createElement('div');
+                noteEl.className = 'col-span-full mt-2 text-center text-sm text-zinc-400';
+                noteEl.innerHTML = 'مش لاقي المول اللي بتدوره؟ <a href="' + MALLS_WA_LINK + '" target="_blank" rel="noopener noreferrer" class="text-whatsappGreen font-bold underline">كلمنا على واتساب</a> وهنقولك المتاح.';
+                wrapper.appendChild(noteEl);
+            }
 
             bindEvents();
         }
@@ -2803,7 +2827,7 @@
                         ${mall.location ? `<div class="text-zinc-400 mb-1">📍 ${mall.location}</div>` : ''}
                         ${mall.developer ? `<div class="text-zinc-400 mb-1">🏢 المطور: ${mall.developer}</div>` : ''}
                         ${mapButtonHTML}
-                        ${mall.priceFromText ? `<div class="text-xl font-extrabold text-priceBlue mt-4 mb-4">يبدأ سعر المتر من ${mall.priceFromText}</div>` : ''}
+                        ${mall.priceFromText ? `<div class="text-xl font-extrabold text-priceBlue mt-4 mb-4">${priceFromLabel(mall.priceFromText)}</div>` : ''}
                         ${mall.description ? `<p class="text-sm text-zinc-300 leading-relaxed mb-4">${mall.description}</p>` : ''}
                         ${mall.services.length ? `<h4 class="text-sm font-bold text-goldCustom mt-4 mb-1">🛎️ المميزات والخدمات</h4>${renderCompoundBadges(mall.services)}` : ''}
                         ${mall.unitTypes.length ? `<h4 class="text-sm font-bold text-goldCustom mt-4 mb-1">🏪 أنواع الوحدات</h4>${renderCompoundBadges(mall.unitTypes)}` : ''}
@@ -3867,29 +3891,38 @@
         })();
 
         (function initInstallPrompt() {
+            const card = document.getElementById('installAppCard');
             const btn = document.getElementById('installAppBtn');
-            if (!btn) return;
+            const closeBtn = document.getElementById('installAppClose');
+            if (!card || !btn) return;
             const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
             if (isStandalone) return;
+            // بيظهر مرة واحدة بس: لو اتقفل أو اتستخدم، مش بيرجع تاني على الجهاز ده.
+            const HIDE_KEY = 'ch_install_hidden';
+            let hidden = false;
+            try { hidden = localStorage.getItem(HIDE_KEY) === '1'; } catch (e) { hidden = false; }
+            const hideForGood = () => {
+                card.classList.add('hidden');
+                card.classList.remove('flex');
+                try { localStorage.setItem(HIDE_KEY, '1'); } catch (e) { /* وضع التصفح الخاص */ }
+            };
+            if (hidden) return;
             let deferredPrompt = null;
             window.addEventListener('beforeinstallprompt', (e) => {
                 e.preventDefault();
                 deferredPrompt = e;
-                btn.classList.remove('hidden');
-                btn.classList.add('flex');
+                card.classList.remove('hidden');
+                card.classList.add('flex');
             });
             btn.addEventListener('click', async () => {
                 if (!deferredPrompt) return;
-                btn.classList.add('hidden');
-                btn.classList.remove('flex');
+                hideForGood();
                 deferredPrompt.prompt();
                 await deferredPrompt.userChoice;
                 deferredPrompt = null;
             });
-            window.addEventListener('appinstalled', () => {
-                btn.classList.add('hidden');
-                btn.classList.remove('flex');
-            });
+            if (closeBtn) closeBtn.addEventListener('click', hideForGood);
+            window.addEventListener('appinstalled', hideForGood);
         })();
 
         // التمرير لكارت عقار معيّن بدقة بعد فتحه تلقائيًا (من أقسام الرئيسية أو من رابط مباشر).

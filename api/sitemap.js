@@ -94,7 +94,50 @@ async function fetchPropertyIds() {
   }
 }
 
-function buildSitemapXml(ids) {
+
+// كمباوندات ومولات: بنجيب الكود والاسم من شيتات المشاريع (تابات Compounds/Malls)
+const PROJECT_SHEETS = [
+  { type: 'compound', sheetId: '1C_hv-dtuI4hBhfP9n0K4C3cATAFACdHcYrKNJfud3BM', tab: 'Compounds' },
+  { type: 'mall', sheetId: '1XrIuB5KGnmM8e-q5FkrsSUhpq75soZpu6Qq_p9uRvk8', tab: 'Malls' }
+];
+
+async function fetchProjectIds(sheetId, tab) {
+  const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(tab)}&headers=1`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = parseGvizResponse(await response.text());
+    const colIndexMap = buildColumnIndexMap((data && data.table && data.table.cols) || []);
+    const rows = (data && data.table && data.table.rows) || [];
+    if (!('id' in colIndexMap)) return [];
+    return rows
+      .map((r) => ({
+        id: getCell(r && r.c, colIndexMap, 'id'),
+        name: getCell(r && r.c, colIndexMap, 'name')
+      }))
+      .filter((x) => x.id && x.name)
+      .map((x) => x.id);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function fetchAllProjectIds() {
+  const out = [];
+  for (const cfg of PROJECT_SHEETS) {
+    try {
+      const ids = await fetchProjectIds(cfg.sheetId, cfg.tab);
+      ids.forEach((id) => out.push({ type: cfg.type, id }));
+    } catch (e) {
+      console.error('sitemap: project sheet failed (' + cfg.tab + '):', e && e.message);
+    }
+  }
+  return out;
+}
+
+function buildSitemapXml(ids, projects) {
   const today = new Date().toISOString().split('T')[0];
 
   const staticEntry = `  <url>
@@ -113,6 +156,13 @@ function buildSitemapXml(ids) {
     <priority>0.9</priority>
   </url>`).join('\n');
 
+  const projectEntries = (projects || []).map((p) => `  <url>
+    <loc>${BASE_URL}/${p.type}/${escapeXml(encodeURIComponent(p.id))}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>`).join('\n');
+
   const propertyEntries = ids.map((id) => `  <url>
     <loc>${BASE_URL}/property/${escapeXml(encodeURIComponent(id))}</loc>
     <lastmod>${today}</lastmod>
@@ -124,14 +174,15 @@ function buildSitemapXml(ids) {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${staticEntry}
 ${areaEntries}
+${projectEntries}
 ${propertyEntries}
 </urlset>`;
 }
 
 module.exports = async (req, res) => {
   try {
-    const ids = await fetchPropertyIds();
-    const xml = buildSitemapXml(ids);
+    const [ids, projects] = await Promise.all([fetchPropertyIds(), fetchAllProjectIds()]);
+    const xml = buildSitemapXml(ids, projects);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     // كاش قصير على مستوى الـ CDN مع السماح بتقديم نسخة قديمة أثناء
     // التحديث في الخلفية، بدل ما كل زيارة تعمل طلب جديد لجوجل شيت.

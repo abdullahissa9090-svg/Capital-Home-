@@ -290,6 +290,7 @@ const EXTRA_CSS = `<style>
 @media(max-width:760px){.mini-grid{grid-template-columns:1fr}}
 .mini-grid .mini{display:block;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .mini-grid .mini img{width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:8px}
+.mini-grid .mini .ph{width:100%;height:96px;border-radius:10px;margin-bottom:8px;background:#1b1b1f;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:12px;font-weight:700}
 .btn-map{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:11px 16px;border-radius:12px;border:1px solid rgba(212,175,55,.4);color:var(--gold)}
 .btn-wa.big{display:flex;margin:14px 0 10px}
 </style>`;
@@ -350,7 +351,9 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos) {
         .map(
           (s) =>
             `<a class="mini" href="/${cfg.kind}/${encodeURIComponent(s.id)}">${
-              s.image ? `<img src="${esc(imgSrc(s.image))}" alt="${esc(s.name)}" loading="lazy">` : ''
+              s.image
+                ? `<img src="${esc(imgSrc(s.image))}" alt="${esc(s.name)}" loading="lazy" onerror="this.onerror=null;var d=document.createElement('div');d.className='ph';d.textContent='صور';this.replaceWith(d)">`
+                : '<div class="ph">صور</div>'
             }<h3>${esc(s.name)}</h3>${s.location ? `<div class="l">${esc(s.location.split('(')[0].trim())}</div>` : ''}</a>`
         )
         .join('')}</div></div>`

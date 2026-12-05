@@ -153,7 +153,7 @@ function rowToProperty(get) {
   };
 }
 
-// بيرجّع { prop, others } — others = وحدات متاحة تانية (نفس المنطقة الأول)
+// بيرجّع { prop }
 async function loadProperty(id) {
   const data = parseGviz(await fetchText(SHEET_GVIZ_URL, 6000));
   const cols = (data && data.table && data.table.cols) || [];
@@ -168,12 +168,7 @@ async function loadProperty(id) {
 
   const all = rows.map(make).filter(Boolean);
   const prop = all.find((p) => p.id === id) || null;
-  if (!prop) return { prop: null, others: [] };
-
-  const pool = all.filter((p) => p.id !== prop.id && !p.sold);
-  const sameArea = pool.filter((p) => p.area && p.area === prop.area);
-  const picked = sameArea.concat(pool.filter((p) => !sameArea.includes(p))).slice(0, 3);
-  return { prop, others: picked };
+  return { prop };
 }
 
 async function loadPhotos(origin, prop) {
@@ -248,7 +243,7 @@ a{color:inherit;text-decoration:none}
 .crumbs{font-size:12px;color:var(--muted);padding:14px 0 6px}
 .crumbs a{color:var(--muted)}
 .crumbs span{color:var(--gold)}
-.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:22px;align-items:start;padding:10px 0 8px}
+.grid{display:grid;grid-template-columns:1fr;gap:22px;align-items:start;padding:10px 0 8px}
 @media(max-width:860px){.grid{grid-template-columns:1fr;gap:16px}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
 .gallery{position:relative;background:#0a0a0b}
@@ -275,7 +270,6 @@ h1{font-size:22px;line-height:1.45;margin:0 0 10px;font-weight:800}
 .btn-wa{background:var(--wa);color:#04210f}
 .btn-call{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#fff;font-size:14px;padding:12px 18px}
 .btn-gold{background:linear-gradient(90deg,var(--gold),#b8952b);color:#0c0c0e}
-.btn-ghost{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#fff;font-size:14px;padding:12px 18px}
 .section{margin-top:18px}
 .section h2{font-size:15px;margin:0 0 10px;font-weight:800;color:#fff}
 .plan{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -285,14 +279,6 @@ h1{font-size:22px;line-height:1.45;margin:0 0 10px;font-weight:800}
 ul.bullets{margin:0;padding:0 18px 0 0;list-style:none}
 ul.bullets li{position:relative;padding-right:16px;margin-bottom:8px;font-size:14px;color:#e4e4e7}
 ul.bullets li::before{content:'';position:absolute;right:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--gold)}
-.side .card{padding:16px}
-.side h2{font-size:15px;margin:0 0 12px}
-.mini{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.mini:last-child{border-bottom:0;padding-bottom:0}
-.mini img,.mini .ph{width:74px;height:56px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:#1b1b1f;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:11px;font-weight:700}
-.mini h3{font-size:13px;margin:0 0 3px;font-weight:700;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.mini .p{font-size:13px;font-weight:800;color:var(--blue)}
-.mini .l{font-size:11px;color:var(--muted)}
 .foot{border-top:1px solid rgba(255,255,255,.07);margin-top:26px;padding:20px 0 34px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 .foot a{color:var(--gold)}
 .note{font-size:12px;color:var(--muted);margin-top:8px}
@@ -357,19 +343,7 @@ function footerHTML() {
 </div>`;
 }
 
-function miniCard(origin, p) {
-  const price = formatPrice(p);
-  return `<a class="mini" href="/property/${encodeURIComponent(p.id)}">
-  ${p.image ? `<img src="${esc(toAbsolute(origin, p.image))}" alt="${esc(p.title)}" loading="lazy" width="74" height="56">` : '<div class="ph">صور</div>'}
-  <div>
-    <h3>${esc(p.title)}</h3>
-    <div class="p">${esc(price)}</div>
-    <div class="l">${esc(p.locationCategory || '')}</div>
-  </div>
-</a>`;
-}
-
-function renderPropertyPage(origin, prop, photos, others) {
+function renderPropertyPage(origin, prop, photos) {
   const canonical = BASE_URL + '/property/' + encodeURIComponent(prop.id);
   const title = prop.title + ' | ' + SITE_NAME;
   const description = buildDescription(prop);
@@ -433,13 +407,6 @@ function renderPropertyPage(origin, prop, photos, others) {
         ${planHTML}
         ${bulletsHTML}
       </div>
-    </div>
-  </div>
-  <div class="side">
-    <div class="card">
-      <h2>${prop.sold ? 'وحدات متاحة تانية' : 'وحدات ممكن تعجبك'}</h2>
-      ${others.length ? others.map((p) => miniCard(origin, p)).join('') : '<div class="note">شوف كل الوحدات المتاحة على الصفحة الرئيسية.</div>'}
-      <a class="btn btn-ghost" style="margin-top:14px" href="/">شوف كل الوحدات المتاحة</a>
     </div>
   </div>
 </div>
@@ -566,7 +533,7 @@ module.exports = async (req, res) => {
   if (!loaded.prop) return send(res, 404, render404(origin), CACHE_404);
 
   const photos = await loadPhotos(origin, loaded.prop);
-  return send(res, 200, renderPropertyPage(origin, loaded.prop, photos, loaded.others), CACHE_OK);
+  return send(res, 200, renderPropertyPage(origin, loaded.prop, photos), CACHE_OK);
 };
 
 // للاختبار فقط

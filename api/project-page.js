@@ -124,6 +124,13 @@ function assetUrl(name) {
   return '/images/' + raw;
 }
 
+function imgSrc(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('/')) return raw;
+  return '/' + raw;
+}
+
 function cleanName(name) {
   return String(name || '').replace(/\s+/g, ' ').trim();
 }
@@ -148,8 +155,8 @@ async function loadProject(kind, id) {
       name,
       developer: get(r, 'developer'),
       location: get(r, 'location'),
-      image: assetUrl(get(r, 'image')),
-      gallery: splitList(get(r, 'gallery')).map(assetUrl),
+      image: get(r, 'image'),
+      gallery: splitList(get(r, 'gallery')),
       description: get(r, 'description'),
       services: splitList(get(r, 'services')),
       unitTypes: splitList(get(r, 'unittypes')),
@@ -287,13 +294,42 @@ const EXTRA_CSS = `<style>
 .btn-wa.big{display:flex;margin:14px 0 10px}
 </style>`;
 
+
+// صور الشيت أحياناً بتشاور على ملفات مش مرفوعة، فبنتأكد من الصورة قبل ما نحطها
+// بدل ما الزائر يشوف مربع أسود فاضي.
+async function existingImages(origin, urls) {
+  const out = [];
+  const tried = new Set();
+  const check = async (path) => {
+    try {
+      const r = await fetch(origin + path, { method: 'HEAD' });
+      return r.ok ? path : '';
+    } catch (e) {
+      return '';
+    }
+  };
+  for (const raw of urls.slice(0, 8)) {
+    const u = String(raw || '').trim();
+    if (!u || tried.has(u)) continue;
+    tried.add(u);
+    if (/^https?:\/\//i.test(u)) { out.push(u); continue; }
+    const candidates = u.startsWith('/') ? [u] : ['/' + u, '/images/' + u];
+    for (const c of candidates) {
+      const ok = await check(c);
+      if (ok) { out.push(ok); break; }
+    }
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 function renderProjectPage(origin, cfg, project, units, siblings, photos) {
   const url = origin + '/' + cfg.kind + '/' + encodeURIComponent(project.id);
   const canonical = BASE_URL + '/' + cfg.kind + '/' + encodeURIComponent(project.id);
   const title = buildTitle(cfg, project);
   const description = buildDescription(cfg, project);
 
-  const gallery = photos.length ? photos : [project.image, ...project.gallery].filter(Boolean);
+  const gallery = photos || [];
   const cover = gallery[0] || '';
 
   const meta = [
@@ -314,7 +350,7 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos) {
         .map(
           (s) =>
             `<a class="mini" href="/${cfg.kind}/${encodeURIComponent(s.id)}">${
-              s.image ? `<img src="${esc(s.image)}" alt="${esc(s.name)}" loading="lazy">` : ''
+              s.image ? `<img src="${esc(imgSrc(s.image))}" alt="${esc(s.name)}" loading="lazy">` : ''
             }<h3>${esc(s.name)}</h3>${s.location ? `<div class="l">${esc(s.location.split('(')[0].trim())}</div>` : ''}</a>`
         )
         .join('')}</div></div>`
@@ -324,7 +360,7 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos) {
 <nav class="crumbs"><a href="/">الرئيسية</a> · <a href="/#${cfg.kind === 'mall' ? 'malls' : 'compounds'}">${esc(cfg.plural)}</a> · ${esc(project.name)}</nav>
 <h1>${esc(cfg.label + ' ' + project.name)}</h1>
 ${project.status ? `<div class="status-line">${esc(project.status)}</div>` : ''}
-${cover ? `<div class="cover"><img src="${esc(cover)}" alt="${esc(project.name)}" loading="eager"></div>` : ''}
+${cover ? `<div class="cover"><img src="${esc(cover)}" alt="${esc(project.name)}" loading="eager"></div>` : `<div class="cover no-photo">${esc(project.name)}<small>صور المشروع قريباً</small></div>`}
 ${
   gallery.length > 1
     ? `<div class="thumbs">${gallery
@@ -443,9 +479,10 @@ module.exports = async (req, res) => {
   }
 
   const [units, photos] = await Promise.all([loadUnits(kind, data.project.id), loadPhotos(origin, data.project.id)]);
+  const images = await existingImages(origin, [...photos, data.project.image, ...data.project.gallery]);
   const siblings = data.all.filter((p) => p.id !== data.project.id);
 
-  const html = renderProjectPage(origin, cfg, data.project, units, siblings, photos);
+  const html = renderProjectPage(origin, cfg, data.project, units, siblings, images);
   return send(res, 200, html, CACHE_OK);
 };
 

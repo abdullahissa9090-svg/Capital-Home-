@@ -1,7 +1,7 @@
 // Service Worker - كابيتال هوم
 // إصدار الكاش: غيّر الرقم ده مع أي تحديث كبير للملفات الأساسية عشان
 // المتصفح يجبر تحميل نسخة جديدة بدل ما يفضل شايل القديمة.
-const CACHE_VERSION = 'v36-brand-icons';
+const CACHE_VERSION = 'v37-photo-cache-fix';
 const SHELL_CACHE = `capital-home-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `capital-home-runtime-${CACHE_VERSION}`;
 const SHEET_CACHE = `capital-home-sheet-${CACHE_VERSION}`;
@@ -119,17 +119,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3) صور العقارات المحلية: Cache First (الصور ثابتة وما بتتغيرش غالباً)
+  // 3) صور العقارات المحلية: بنعرض النسخة المخزنة فورًا، وفي نفس الوقت بنجيب
+  //    نسخة جديدة في الخلفية (Stale While Revalidate). ومبنخزّنش أي رد مش ناجح
+  //    (404/500): قبل كده كان بيخزّنها، فأي صورة فشلت مرة واحدة كانت تفضل
+  //    مكسورة على الجهاز للأبد لحد ما نسخة الكاش تتغير.
   if (isLocalImageRequest(url)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) return cached;
-        return fetch(request).then((response) => {
-          const clone = response.clone();
-          caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, clone));
-          return response;
-        }).catch(() => cached);
-      })
+      caches.open(RUNTIME_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          const network = fetch(request)
+            .then((response) => {
+              if (response && response.ok) {
+                cache.put(request, response.clone());
+                return response;
+              }
+              return cached || response;
+            })
+            .catch(() => cached || Response.error());
+          return cached || network;
+        })
+      )
     );
     return;
   }

@@ -350,7 +350,7 @@
       msg($('saveMsg'), 'info', 'جاري ربط الصور بالعقار...');
       var photos = items.map(function (i) { return i.kind === 'existing' ? { url: i.url } : i.uploaded; });
       return api('POST', '/api/admin/commit-photos', { id: id, photos: photos }).then(function (r) {
-        if (r.ok) { setProgress(1); finish(true, 'تم الحفظ ✓ هتظهر على الموقع بعد ما فيرسل يخلّص النشر (غالبًا أقل من دقيقتين).' + (r.json.sheetSync && r.json.sheetSync.ok === false ? ' (ملاحظة: صف الشيت م اتحدّثش، بس الصور محفوظة على الموقع.)' : '')); reloadExisting(id); }
+        if (r.ok) { setProgress(1); finish(true, 'تم الحفظ ✓ هتظهر على الموقع بعد ما فيرسل يخلّص النشر (غالبًا أقل من دقيقتين).'); reloadExisting(id); }
         else { state.lastCommitFailed = true; finish(false, errText(r) + ' — دوس "إعادة المحاولة" (الصور الجديدة اترفعت ومش هتترفع تاني).'); }
       }).catch(function () { state.lastCommitFailed = true; finish(false, 'مفيش اتصال وقت الحفظ. دوس "إعادة المحاولة".'); });
     });

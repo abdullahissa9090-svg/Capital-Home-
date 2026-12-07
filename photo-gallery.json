@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T00:32:57.230Z",
+  "updatedAt": "2026-12-07T20:06:00.000Z",
   "galleries": {
     "A52": [
       "/property-photos/A52/mvz2pk61-1.webp",
@@ -158,6 +158,9 @@
       "/property-photos/A60/mx13uylh-6.webp",
       "/property-photos/A60/mx13uylh-7.webp",
       "/property-photos/A60/mx13uylh-8.webp"
+    ],
+    "Boulevard": [
+      "/property-photos/Boulevard/proof-1.webp"
     ]
   }
 }

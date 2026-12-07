@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T00:32:57.230Z",
+  "updatedAt": "2026-12-07T20:23:49.205Z",
   "galleries": {
     "A52": [
       "/property-photos/A52/mvz2pk61-1.webp",
@@ -158,6 +158,15 @@
       "/property-photos/A60/mx13uylh-6.webp",
       "/property-photos/A60/mx13uylh-7.webp",
       "/property-photos/A60/mx13uylh-8.webp"
+    ],
+    "Boulevard": [
+      "/property-photos/Boulevard/mxdpx8kh-1.webp",
+      "/property-photos/Boulevard/mxdpx8kh-2.webp",
+      "/property-photos/Boulevard/mxdpx8kh-3.webp",
+      "/property-photos/Boulevard/mxdpx8kh-4.webp",
+      "/property-photos/Boulevard/mxdpx8kh-5.webp",
+      "/property-photos/Boulevard/mxdpx8kh-6.webp",
+      "/property-photos/Boulevard/mxdpx8kh-7.webp"
     ]
   }
 }

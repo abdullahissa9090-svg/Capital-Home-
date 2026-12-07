@@ -58,7 +58,7 @@
   <h1>📸 إدارة صور العقارات</h1>
   <button id="logoutBtn" class="btn-ghost hidden" type="button">خروج</button>
 </div>
-<p class="sub">ضيف صور لأي عقار من الموبايل، وهتظهر على الموقع بعد النشر.</p>
+<p class="sub">ضيف صور لأي عقار، أو كمبوند، أو وحدة جوه كمبوند، وهتظهر على الموقع بعد النشر.</p>
 
 <!-- ===== تسجيل الدخول ===== -->
 <section id="loginView" class="card hidden">
@@ -71,9 +71,9 @@
 <!-- ===== الأدمن ===== -->
 <section id="appView" class="hidden">
   <div class="card">
-    <label for="propId">كود العقار (ID)</label>
+    <label for="propId">كود العقار / الكمبوند / الوحدة (ID)</label>
     <div class="row">
-      <div class="grow"><input id="propId" type="text" inputmode="text" autocapitalize="off" autocomplete="off" placeholder="مثال: duplex-170"></div>
+      <div class="grow"><input id="propId" type="text" inputmode="text" autocapitalize="off" autocomplete="off" placeholder="مثال: duplex-170 أو telal_diarco"></div>
       <button id="lookupBtn" class="btn-gold" type="button" style="width:auto">تحقق</button>
     </div>
     <div id="lookupMsg"></div>
@@ -84,7 +84,7 @@
   </div>
 
   <div id="photosCard" class="card hidden">
-    <label>صور العقار</label>
+    <label>صور العقار / الكمبوند</label>
     <input id="fileInput" type="file" accept="image/*" multiple class="hidden">
     <button id="pickBtn" class="btn-ghost" type="button" style="width:100%">+ إضافة صور من المعرض</button>
     <div class="hint">اسحب ⠿ لترتيب الصور، ★ لتحديد الأساسية، ✕ للحذف. أول صورة هي اللي بتظهر في الأول على الموقع. الأفضل 4-5 صور (الحد 8). الصور الجديدة بتتصغّر تلقائي.</div>
@@ -130,6 +130,12 @@
     unsupported_image_type: 'نوع الصورة مش مدعوم.', invalid_photo_count: 'عدد الصور لازم يكون من 1 لـ 8.',
     unauthorized: 'انتهت الجلسة، سجّل دخول تاني.', body_too_large: 'الطلب كبير.'
   };
+  function kindLabel(p) {
+    if (p.kind === 'compound') return 'كمبوند';
+    if (p.kind === 'mall') return 'مول';
+    if (p.kind === 'compound_unit') return 'وحدة في ' + (p.parentTitle || p.parentId || 'كمبوند');
+    return 'عقار';
+  }
   function errText(r) { return (r && r.json && ERRORS[r.json.error]) || ('حصل خطأ (' + ((r && r.json && r.json.error) || (r && r.status) || 'شبكة') + ')'); }
   function msg(el, kind, text) { el.innerHTML = ''; if (!text) return; var d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; el.appendChild(d); }
 
@@ -167,7 +173,8 @@
       state.propertyId = id;
       var p = r.json.property;
       $('propTitle').textContent = p.title || id;
-      $('propMeta').textContent = [p.category, p.priceText, p.status === 'sold' ? 'مباع' : ''].filter(Boolean).join(' • ');
+      var kind = kindLabel(p);
+      $('propMeta').textContent = [kind, p.category && p.category !== kind ? p.category : '', p.priceText, p.status === 'sold' ? 'مباع' : ''].filter(Boolean).join(' • ');
       $('propBox').classList.remove('hidden'); $('photosCard').classList.remove('hidden'); $('saveBar').classList.remove('hidden');
       clearItems(); loadExisting(r.json.existingPhotos || []);
       updateSave();
@@ -343,7 +350,7 @@
       msg($('saveMsg'), 'info', 'جاري ربط الصور بالعقار...');
       var photos = items.map(function (i) { return i.kind === 'existing' ? { url: i.url } : i.uploaded; });
       return api('POST', '/api/admin/commit-photos', { id: id, photos: photos }).then(function (r) {
-        if (r.ok) { setProgress(1); finish(true, 'تم الحفظ ✓ هتظهر على الموقع بعد ما فيرسل يخلّص النشر (غالبًا أقل من دقيقتين).'); reloadExisting(id); }
+        if (r.ok) { setProgress(1); finish(true, 'تم الحفظ ✓ هتظهر على الموقع بعد ما فيرسل يخلّص النشر (غالبًا أقل من دقيقتين).' + (r.json.sheetSync && r.json.sheetSync.ok === false ? ' (ملاحظة: صف الشيت م اتحدّثش، بس الصور محفوظة على الموقع.)' : '')); reloadExisting(id); }
         else { state.lastCommitFailed = true; finish(false, errText(r) + ' — دوس "إعادة المحاولة" (الصور الجديدة اترفعت ومش هتترفع تاني).'); }
       }).catch(function () { state.lastCommitFailed = true; finish(false, 'مفيش اتصال وقت الحفظ. دوس "إعادة المحاولة".'); });
     });

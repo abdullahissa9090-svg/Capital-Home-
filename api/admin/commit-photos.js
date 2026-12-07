@@ -4,6 +4,7 @@ const { send, readJsonBody, guard, sendError } = require("../_lib/http");
 const { requireAdmin, verifyBlobProof } = require("../_lib/auth");
 const { findPropertyById, isValidId } = require("../_lib/sheet");
 const { commitGallery, readManifestAtBranch } = require("../_lib/github");
+const { syncSheetRow } = require("../_lib/sheetsync");
 
 const MIN_PHOTOS = 0; // 0 = مسح كل الصور (العقار يرجع لصورته القديمة)
 const MAX_PHOTOS = 8;
@@ -38,7 +39,7 @@ module.exports = async (req, res) => {
     const urlRe = new RegExp(
       "^/property-photos/" +
         dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
-        "/[A-Za-z0-9_-]+\\.(?:webp|jpg)$"
+        "/[A-Za-z0-9~_\\-]+\\.(?:webp|jpg)$"
     );
     const seen = new Set();
     let existing = null;
@@ -80,11 +81,19 @@ module.exports = async (req, res) => {
     });
     const message = `Update photo gallery for ${id.replace(/[\r\n]/g, " ")} (${ urls.length } photos)`;
     const result = await commitGallery({ id, files, urls, message });
+    // مزامنة صف الشيت للكمبوند/الوحدة (اختياري، ومش بيفشّل الحفظ لو حصلت مشكلة)
+    const sheetSync = await syncSheetRow({
+      kind: property.kind,
+      id,
+      cover: urls[0] || "",
+      gallery: urls,
+    });
     return send(res, 200, {
       ok: true,
       commit: result.commitSha,
       urls,
       property,
+      sheetSync,
     });
   } catch (e) {
     return sendError(res, e);

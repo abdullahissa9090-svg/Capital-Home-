@@ -56,6 +56,8 @@ function resolveColumnKey(label) {
   if (!raw) return null;
   const parenMatch = raw.match(/\(([a-zA-Z]+)\)/);
   if (parenMatch) return parenMatch[1].toLowerCase();
+  // عمود بعنوان إنجليزي بسيط من غير قوس، زي "gallery" (كان بيتجاهل قبل كده)
+  if (/^[a-zA-Z][a-zA-Z0-9]*$/.test(raw)) return raw.toLowerCase();
   for (const [key, keyword] of PAYMENT_PLAN_KEYWORDS) {
     if (raw.includes(keyword)) return key;
   }
@@ -211,16 +213,30 @@ async function loadUnits(kind, id) {
   }
 }
 
-async function loadPhotos(origin, id) {
+// مسارات الصور اللي لوحة الإدارة بتكتبها: /property-photos/<id>/<token>-<index>.webp
+const PHOTO_URL_RE = /^\/property-photos\/[A-Za-z0-9~_\-]+\/[A-Za-z0-9_\-]+\.(?:webp|jpg)$/;
+
+// صور اترفعت من لوحة الإدارة. photo-gallery.json شكله:
+// {version, updatedAt, galleries: {"<id>": ["/property-photos/..."]}}
+// (كان بيقرا all[id] على طول فمكانش بيلاقي حاجة، فالغلاف كان بيرجع لصورة الشيت).
+async function loadGalleries(origin) {
   try {
     const text = await fetchText(origin + '/photo-gallery.json', 5000);
     const all = JSON.parse(text);
-    const list = all && all[id];
-    if (Array.isArray(list) && list.length) return list.map(assetUrl).filter(Boolean);
+    const g = all && all.galleries;
+    if (g && typeof g === 'object') return g;
   } catch (e) {
     /* مفيش صور مرفوعة من لوحة الإدارة: بنكمل بصور الشيت */
   }
-  return [];
+  return {};
+}
+
+function galleryPhotos(galleries, id) {
+  const list = galleries && galleries[id];
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((u) => typeof u === 'string' && PHOTO_URL_RE.test(u))
+    .slice(0, 8);
 }
 
 function buildTitle(cfg, project) {
@@ -253,7 +269,7 @@ function chipsHtml(title, items) {
     .join('')}</div></div>`;
 }
 
-function unitCard(unit, project, cfg) {
+function unitCard(unit, project, cfg, photo) {
   const waText = encodeURIComponent(
     `مرحبا كابيتال هوم، مهتم بوحدة ${unit.title} في ${cfg.label} ${project.name}` + (unit.id ? ` (كود ${unit.id})` : '')
   );
@@ -267,6 +283,7 @@ function unitCard(unit, project, cfg) {
   ].filter(Boolean);
 
   return `<article class="unit-card">
+    ${photo ? `<img class="unit-photo" src="${esc(photo)}" alt="${esc(unit.title)}" loading="lazy">` : ''}
     <h3>${esc(unit.title)}${unit.sold ? ' <span class="badge-sold">تم البيع</span>' : ''}</h3>
     <div class="unit-rows">${rows
       .map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`)
@@ -291,6 +308,7 @@ const EXTRA_CSS = `<style>
 .mini-grid .mini{display:block;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .mini-grid .mini img{width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:8px}
 .mini-grid .mini .ph{width:100%;height:96px;border-radius:10px;margin-bottom:8px;background:#1b1b1f;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:12px;font-weight:700}
+.unit-photo{width:100%;height:140px;object-fit:cover;border-radius:12px;margin-bottom:10px;display:block}
 .btn-map{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:11px 16px;border-radius:12px;border:1px solid rgba(212,175,55,.4);color:var(--gold)}
 .btn-wa.big{display:flex;margin:14px 0 10px}
 </style>`;
@@ -324,7 +342,7 @@ async function existingImages(origin, urls) {
   return out;
 }
 
-function renderProjectPage(origin, cfg, project, units, siblings, photos) {
+function renderProjectPage(origin, cfg, project, units, siblings, photos, unitPhotos) {
   const url = origin + '/' + cfg.kind + '/' + encodeURIComponent(project.id);
   const canonical = BASE_URL + '/' + cfg.kind + '/' + encodeURIComponent(project.id);
   const title = buildTitle(cfg, project);
@@ -342,7 +360,7 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos) {
   const unitsAvailable = units.filter((u) => !u.sold);
   const unitsHtml = units.length
     ? `<div class="section"><h2>وحدات ${esc(project.name)} (${unitsAvailable.length} متاحة)</h2>
-        <div class="units">${units.map((u) => unitCard(u, project, cfg)).join('')}</div></div>`
+        <div class="units">${units.map((u) => unitCard(u, project, cfg, (unitPhotos || {})[u.id])).join('')}</div></div>`
     : '';
 
   const siblingsHtml = siblings.length
@@ -482,11 +500,21 @@ module.exports = async (req, res) => {
     return send(res, 404, renderNotFound(origin, cfg), CACHE_404);
   }
 
-  const [units, photos] = await Promise.all([loadUnits(kind, data.project.id), loadPhotos(origin, data.project.id)]);
-  const images = await existingImages(origin, [...photos, data.project.image, ...data.project.gallery]);
+  const [units, galleries] = await Promise.all([loadUnits(kind, data.project.id), loadGalleries(origin)]);
+  // الأولوية: صور لوحة الإدارة، وبعدها عمود gallery في الشيت، وبعدها عمود image القديم.
+  const images = await existingImages(origin, [
+    ...galleryPhotos(galleries, data.project.id),
+    ...data.project.gallery,
+    data.project.image
+  ]);
+  const unitPhotos = {};
+  for (const u of units) {
+    const list = galleryPhotos(galleries, u.id);
+    if (list.length) unitPhotos[u.id] = list[0];
+  }
   const siblings = data.all.filter((p) => p.id !== data.project.id);
 
-  const html = renderProjectPage(origin, cfg, data.project, units, siblings, images);
+  const html = renderProjectPage(origin, cfg, data.project, units, siblings, images, unitPhotos);
   return send(res, 200, html, CACHE_OK);
 };
 

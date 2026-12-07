@@ -136,6 +136,12 @@
         html.ch-booting body > :not(#appSplash):not(script) { opacity: 0 !important; }
         body { font-family: 'IBM Plex Sans Arabic', sans-serif; background-color: #0c0c0e; -webkit-tap-highlight-color: transparent; }    
         .sticky-nav { position: sticky; top: 64px; z-index: 30; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }    
+        /* صف الفئات: 4 فوق و4 تحت، كله ظاهر من غير سحب أفقي */
+        .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        .cat-grid .nav-btn { width: 100%; text-align: center; }
+        @media (max-width: 420px) {
+            .cat-grid .nav-btn { font-size: 11px; padding-left: 3px; padding-right: 3px; }
+        }
         .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 
         /* بتخبي شريط السكرول الافتراضي في سلايدر صور الكمباوند مع
@@ -673,15 +679,15 @@
             </div>
         </div>
 
-        <nav class="buttons sticky-nav bg-bgMain/80 border border-white/5 p-1.5 rounded-2xl flex flex-nowrap gap-1.5 justify-start md:justify-between mb-10 max-w-2xl mx-auto shadow-lg overflow-x-auto no-scrollbar" aria-label="أقسام العقارات">    
-            <button type="button" id="btnCat-الكل" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكل" aria-pressed="false">🏠 الكل</button>
-            <button type="button" id="btnCat-شقة" class="nav-btn active-btn shrink-0 py-3 px-3 bg-bgCard border border-white/5 text-goldCustom rounded-xl font-bold text-sm transition-all duration-300" data-cat="شقة" aria-pressed="true">🏢 الشقق</button>    
-            <button type="button" id="btnCat-فيلا" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="فيلا" aria-pressed="false">🏡 الفيلل</button>    
-            <button type="button" id="btnCat-محل" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="محل" aria-pressed="false">🏪 المحلات</button>    
-            <button type="button" id="btnCat-أرض" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="أرض" aria-pressed="false">🌍 الأراضي</button>
-            <button type="button" id="btnCat-مول" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="مول" aria-pressed="false">🏬 المولات</button>
-            <button type="button" id="btnCat-الكمباوندات" class="nav-btn shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكمباوندات" aria-pressed="false">🏘️ الكمباوندات</button>
-            <button type="button" id="btnCat-المفضلة" class="nav-btn relative shrink-0 py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="المفضلة" aria-pressed="false">
+        <nav class="buttons sticky-nav cat-grid bg-bgMain/80 border border-white/5 p-1.5 rounded-2xl mb-10 max-w-2xl mx-auto shadow-lg" aria-label="أقسام العقارات">
+            <button type="button" id="btnCat-الكل" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكل" aria-pressed="false">🏠 الكل</button>
+            <button type="button" id="btnCat-شقة" class="nav-btn active-btn py-3 px-3 bg-bgCard border border-white/5 text-goldCustom rounded-xl font-bold text-sm transition-all duration-300" data-cat="شقة" aria-pressed="true">🏢 الشقق</button>    
+            <button type="button" id="btnCat-فيلا" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="فيلا" aria-pressed="false">🏡 الفيلل</button>    
+            <button type="button" id="btnCat-محل" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="محل" aria-pressed="false">🏪 المحلات</button>    
+            <button type="button" id="btnCat-أرض" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="أرض" aria-pressed="false">🌍 الأراضي</button>
+            <button type="button" id="btnCat-مول" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="مول" aria-pressed="false">🏬 المولات</button>
+            <button type="button" id="btnCat-الكمباوندات" class="nav-btn py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="الكمباوندات" aria-pressed="false">🏘️ الكمباوندات</button>
+            <button type="button" id="btnCat-المفضلة" class="nav-btn relative py-3 px-3 bg-transparent border border-transparent text-zinc-400 rounded-xl font-bold text-sm transition-all duration-300 hover:bg-white/5" data-cat="المفضلة" aria-pressed="false">
                 ❤️ المفضلة
                 <span id="favCountBadge" class="hidden absolute -top-1.5 -left-1.5 bg-favRed text-white text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center shadow-md">0</span>
             </button>
@@ -1417,7 +1423,8 @@
         let compoundsLoadPromise = null;
         function ensureCompoundsLoaded() {
             if (compoundsLoaded) return Promise.resolve();
-            if (!compoundsLoadPromise) compoundsLoadPromise = loadCompoundsFromSheet();
+            // بنستنى معرض الصور كمان، عشان غلاف الكمبوند يظهر صح من أول مرة
+            if (!compoundsLoadPromise) compoundsLoadPromise = Promise.resolve(photoGalleryReady).then(loadCompoundsFromSheet);
             return compoundsLoadPromise;
         }
 
@@ -1904,10 +1911,12 @@
             return '/' + clean;
         }
 
-        // بترجع صورة الغلاف لأي كمباوند: أول صورة في gallery لو موجودة،
-        // وإلا عمود image القديم، عشان يفضل الموقع متوافق مع البيانات
-        // القديمة اللي لسه ماعندهاش gallery.
+        // بترجع صورة الغلاف لأي كمباوند: الأول صور لوحة الإدارة (لو الكود
+        // اترفعت له صور)، وبعدين أول صورة في gallery، وبعدين عمود image
+        // القديم، عشان يفضل الموقع متوافق مع البيانات القديمة.
         function getCompoundCoverImage(compound) {
+            const adminPhotos = photoGallery[compound.id];
+            if (adminPhotos && adminPhotos.length > 0) return adminPhotos[0];
             if (compound.gallery && compound.gallery.length > 0) return compound.gallery[0];
             return compound.image || '';
         }
@@ -2103,6 +2112,7 @@
             
         // ===== معرض الصور (من photo-gallery.json اللي بتديره لوحة /admin) =====
         let photoGallery = Object.create(null);
+        let photoGalleryReady = Promise.resolve();
         const PHOTO_URL_RE = /^\/property-photos\/[A-Za-z0-9~_\-]+\/[A-Za-z0-9_\-]+\.(?:webp|jpg)$/;
 
         async function loadPhotoGallery() {
@@ -2546,6 +2556,10 @@
             ).join('');
 
             const isSold = unit.isSold;
+            const unitPhotos = photoGallery[unit.id] || [];
+            const unitPhotoHTML = unitPhotos.length
+                ? `<img src="${unitPhotos[0]}" alt="${unit.title}" loading="lazy" decoding="async" class="w-full h-40 object-cover rounded-xl mb-3">`
+                : '';
             const contactBtnText = isSold ? 'الوحدة مُباعة' : 'استفسر عن هذه الوحدة';
             const waMessage = encodeURIComponent('مرحباً كابيتال هوم، أريد الاستفسار بخصوص: ' + decodeEntities(unit.title));
             const waLink = isSold ? 'javascript:void(0);' : `https://wa.me/201555086599?text=${waMessage}`;
@@ -2557,6 +2571,7 @@
             cardEl.innerHTML = `
                 <div class="p-6 flex flex-col h-full relative">
                     ${statusBadgeHTML}
+                    ${unitPhotoHTML}
                     <h3 class="text-lg font-bold text-white leading-tight mb-2 pl-16">${unit.title}</h3>
                     ${unit.deliveryDate ? `<div class="text-xs text-zinc-500 mb-2">🔑 موعد الاستلام: ${unit.deliveryDate}</div>` : ''}
                     ${unit.totalPriceText ? `<div class="text-xl font-extrabold text-priceBlue mb-3 tracking-tight">${formatMoney(unit.totalPriceText, 'جنيه')}</div>` : ''}
@@ -2593,11 +2608,14 @@
             detailWrap.className = 'col-span-full';
 
             const fallbackImage = '/images/placeholder.webp';
-            // لو عمود gallery فيه صور، بيتعرض سلايدر كامل. لو فاضي، بنرجع
-            // لعمود image القديم زي ما هو من غير أي تغيير في الشكل.
-            const galleryImages = (compound.gallery && compound.gallery.length > 0)
-                ? compound.gallery
-                : (compound.image ? [compound.image] : []);
+            // لو الكود اترفعت له صور من لوحة الإدارة، دي الأولوية. وبعدها
+            // عمود gallery في الشيت، وبعدها عمود image القديم زي ما هو.
+            const adminPhotos = photoGallery[compound.id] || [];
+            const galleryImages = adminPhotos.length > 0
+                ? adminPhotos
+                : ((compound.gallery && compound.gallery.length > 0)
+                    ? compound.gallery
+                    : (compound.image ? [compound.image] : []));
             const galleryHTML = buildCompoundGalleryHTML(galleryImages, compound.name, fallbackImage);
 
             const unitsHTML = units.length > 0
@@ -4056,6 +4074,7 @@
             setTimeout(hideAppSplash, 8000); // شبكة صعبة/تعليق غير متوقع - نتجنب شاشة تحميل عالقة للأبد
 
             const galleryLoaded = loadPhotoGallery(); // مبترفضش أبداً (لو فشل الموقع بيكمّل عادي)
+            photoGalleryReady = galleryLoaded;
             const propertiesDone = loadPropertiesFromSheet().then(() => galleryLoaded).then(() => {
                 if (dataLoadError) {
                     renderLoadError();

@@ -38,7 +38,7 @@ module.exports = async (req, res) => {
     const urlRe = new RegExp(
       "^/property-photos/" +
         dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
-        "/[A-Za-z0-9_-]+\\.(?:webp|jpg)$"
+        "/[A-Za-z0-9~_\\-]+\\.(?:webp|jpg)$"
     );
     const seen = new Set();
     let existing = null;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T21:25:20.791Z",
+  "updatedAt": "2026-12-09T11:39:44.956Z",
   "galleries": {
     "A52": [
       "/property-photos/A52/mvz2pk61-1.webp",
@@ -187,6 +187,14 @@
       "/property-photos/BO2/mxds4d0e-6.webp",
       "/property-photos/BO2/mxds4d0e-7.webp",
       "/property-photos/BO2/mxds4d0e-8.webp"
+    ],
+    "BO3": [
+      "/property-photos/BO3/mxg22zbb-1.webp",
+      "/property-photos/BO3/mxg22zbb-2.webp",
+      "/property-photos/BO3/mxg22zbb-3.webp",
+      "/property-photos/BO3/mxg22zbb-4.webp",
+      "/property-photos/BO3/mxg22zbb-5.webp",
+      "/property-photos/BO3/mxg22zbb-6.webp"
     ]
   }
 }

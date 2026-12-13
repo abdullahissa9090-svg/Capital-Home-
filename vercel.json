@@ -144,10 +144,7 @@
   ],
   "functions": {
     "api/home.js": {
-      "includeFiles": [
-        "index.html",
-        "photo-gallery.json"
-      ]
+      "includeFiles": "{index.html,photo-gallery.json}"
     }
   }
 }

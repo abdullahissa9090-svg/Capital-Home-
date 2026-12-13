@@ -22,7 +22,14 @@ const WRAPPER_RE = /(<div id="propertiesWrapper"[^>]*>)(<\/div>)/;
 // ملفات الموقع الثابتة: بنقراها من نسخة الدالة نفسها (أسرع، وبتشتغل حتى لو
 // الصفحة محمية بجدار دخول زي نسخ المعاينة)، ولو مش موجودة بنجيبها من الموقع.
 function readLocal(rel) {
-  try { return fs.readFileSync(path.join(process.cwd(), rel), 'utf8'); } catch (e) { return ''; }
+  const roots = [process.cwd(), path.join(__dirname, '..'), path.join(__dirname, '../..')];
+  for (const root of roots) {
+    try {
+      const text = fs.readFileSync(path.join(root, rel), 'utf8');
+      if (text) return text;
+    } catch (e) { /* جرّب المكان اللي بعده */ }
+  }
+  return '';
 }
 
 async function loadIndexHtml(origin) {

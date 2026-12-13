@@ -440,8 +440,7 @@ ${siblingsHtml}
 ${footerHTML()}
 <script type="module" src="/installment-calculator.mjs"></script>`;
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
+  const projectJsonLd = {
     '@type': cfg.schemaType,
     name: project.name,
     description: description,
@@ -451,6 +450,15 @@ ${footerHTML()}
       ? { address: { '@type': 'PostalAddress', addressLocality: project.location, addressCountry: 'EG' } }
       : {})
   };
+  const breadcrumbJsonLd = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: BASE_URL + '/' },
+      { '@type': 'ListItem', position: 2, name: cfg.plural, item: BASE_URL + '/#' + (cfg.kind === 'mall' ? 'malls' : 'compounds') },
+      { '@type': 'ListItem', position: 3, name: project.name, item: canonical }
+    ]
+  };
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [projectJsonLd, breadcrumbJsonLd] };
 
   return pageShell({
     title,

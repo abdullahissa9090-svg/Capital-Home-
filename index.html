@@ -2,7 +2,7 @@
 <html lang="ar-EG" dir="rtl">    
 <head>    
     <meta charset="UTF-8">
-    <script>document.documentElement.classList.add('ch-booting');</script>
+    <script>document.documentElement.classList.add('ch-booting', 'js');</script>
     <!-- تلميح تحميل مبكر: لو الزائر شاف الموقع قبل كده، بنبدأ نحمّل صورة أول "عرض مميز" من أول الـ HTML
          (قبل ما الجافاسكريبت يشتغل). المسار بيتحدّث لوحده، وبيتقبل بس لو شكله مسار صورة محلي سليم. -->
     <script>
@@ -136,6 +136,11 @@
     <link rel="stylesheet" href="/tailwind.css?v=1" onerror="window.__loadTailwindCdn()">    
     <style>    
         html.ch-booting body > :not(#appSplash):not(script) { opacity: 0 !important; }
+        /* من غير جافاسكريبت (كلاس js مش بيتحط): شاشة التحميل مبتقفلش أبداً،
+           فكان الموقع كله يفضل مخفي. بنشيلها ونظهر المحتوى، عشان الوحدات
+           اللي جاية جوه الـ HTML من السيرفر تبان. */
+        html:not(.js) #appSplash { display: none !important; }
+        html:not(.js) body > :not(#appSplash):not(script) { opacity: 1 !important; }
         body { font-family: 'IBM Plex Sans Arabic', sans-serif; background-color: #0c0c0e; -webkit-tap-highlight-color: transparent; }    
         .sticky-nav { position: sticky; top: 64px; z-index: 30; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }    
         /* صف الفئات: 4 فوق و4 تحت، كله ظاهر من غير سحب أفقي */
@@ -924,15 +929,14 @@
     <script>    
     (() => {
         // ==========================================================
-        // مصدر البيانات: Google Sheet عبر Google Visualization API (gviz)
+        // مصدر البيانات: شيت الوحدات (نفس صيغة gviz بتاعة Google Sheets)،
+        // بس بنقراه من كاش السيرفر /api/properties بدل ما كل زائر يطلب
+        // الشيت من جوجل بنفسه. الكاش بيرجّع آخر نسخة سليمة لو الشيت اتقفل
+        // أو اتأخر، فالصفحة مبتفضاشش.
         // - قراءة حسب "اسم العمود" (Header) وليس ترتيبه، فتغيير ترتيب
         //   الأعمدة مستقبلاً لا يكسر الموقع.
-        // - لا يوجد أي اعتماد على Date.now() لمنع الكاش: gviz تُقرأ من
-        //   جدول البيانات الحي مباشرة وتظهر التحديثات بسرعة عند التحديث.
         // ==========================================================
-        const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
-        const SHEET_GID = '0'; // شيت "العقارات" (أول شيت في الملف)
-        const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}&headers=1`;
+        const SHEET_API_URL = '/api/properties';
 
         // كل عمود في الشيت مكتوب بصيغة "نص عربي (englishKey)" مثل: "كود العقار (id)"
         // أعمدة خطة السداد الأربعة استثناء وليس لها قوس إنجليزي، فنتعرف عليها
@@ -1325,7 +1329,7 @@
         }
 
         function refreshPropertiesInBackground(shownList) {
-            fetchSheetWithRetry(SHEET_GVIZ_URL).then(text => {
+            fetchSheetWithRetry(SHEET_API_URL).then(text => {
                 const fresh = parseSheetText(text);
                 if (!fresh.length) return; // رد فاضي: منلمسش المحفوظ
                 writeSheetCache(text);
@@ -1349,7 +1353,7 @@
                 } catch (e) { /* المحفوظ تالف: نكمل بالتحميل العادي */ }
             }
             try {
-                const text = await fetchSheetWithRetry(SHEET_GVIZ_URL);
+                const text = await fetchSheetWithRetry(SHEET_API_URL);
                 propertiesData = parseSheetText(text);
                 dataLoadError = propertiesData.length === 0;
                 if (!dataLoadError) writeSheetCache(text);
@@ -2221,6 +2225,8 @@
             const wrapper = document.getElementById('propertiesWrapper');     
             if (!wrapper) return;
             wrapper.innerHTML = '';    
+            // القايمة الحقيقية بقت هي اللي معروضة، فمفيش داعي لعلامة كروت السيرفر
+            wrapper.removeAttribute('data-ssr-cards');
             
             const filterResult = filterProperties();
             const isFavoritesView = filterResult.isFavoritesView;
@@ -2472,6 +2478,9 @@
         function renderSkeletons() {    
             const wrapper = document.getElementById('propertiesWrapper');     
             if (!wrapper) return;
+            // فيه كروت جاهزة في الـ HTML (السيرفر حطها)؟ منمسحهاش: الصفحة
+            // تفضل مليانة بالوحدات لحد ما بيانات الشيت توصل وتترسم القايمة الكاملة.
+            if (wrapper.hasAttribute('data-ssr-cards')) return;
             wrapper.innerHTML = '';    
             const noResults = document.getElementById('noResults');
             if (noResults) noResults.classList.add('hidden');    
@@ -2483,9 +2492,22 @@
             }    
         }    
 
+        // لو الشيت وقع والكروت اللي جاية من السيرفر هي اللي ظاهرة: نخلي الكارت
+        // يفتح صفحة الوحدة بدل ما يبقى شكله شغال ومش بيعمل حاجة.
+        function bindServerCardLinks(wrapper) {
+            wrapper.querySelectorAll('.card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('.fav-btn, .btn-cmp, .btn-sh')) return;
+                    const id = card.getAttribute('data-id');
+                    if (id) window.location.href = buildPropertyPath(id);
+                });
+            });
+        }
+
         function renderLoadError() {
             const wrapper = document.getElementById('propertiesWrapper');
             if (!wrapper) return;
+            if (wrapper.hasAttribute('data-ssr-cards')) { bindServerCardLinks(wrapper); return; }
             wrapper.innerHTML = '';
             const noResults = document.getElementById('noResults');
             if (noResults) noResults.classList.add('hidden');

@@ -147,7 +147,7 @@ export async function mountAssistant({ dialog, sheetReady, getCatalog, hasCatalo
         const bubble = el('div', 'ch-match-bubble');
         const heading = el('h3', 'ch-match-question');
         heading.tabIndex = -1;
-        bubble.append(heading);
+        bubble.append(el('div', 'ch-match-speaker', 'بوت كابيتال هوم'), heading);
         body.append(bubble);
         if (complete) {
             const matches = matchProperties(catalog, answers);
@@ -174,7 +174,7 @@ export async function mountAssistant({ dialog, sheetReady, getCatalog, hasCatalo
         } else {
             const step = steps[index];
             heading.textContent = step.question;
-            bubble.append(el('p', '', step.hint));
+            bubble.append(el('p', '', index === 0 ? 'أهلاً! هسألك ٤ أسئلة وأرشّح لك من العقارات المتاحة. الميزانية للسعر الإجمالي، مش القسط.' : step.hint));
             const choices = el('div', 'ch-match-choices');
             choices.setAttribute('role', 'group');
             choices.setAttribute('aria-label', step.label);

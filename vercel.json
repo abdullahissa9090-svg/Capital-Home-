@@ -25,10 +25,6 @@
   ],
   "rewrites": [
     {
-      "source": "/",
-      "destination": "/api/home"
-    },
-    {
       "source": "/property/:id",
       "destination": "/api/property-page?id=:id"
     },
@@ -142,9 +138,5 @@
       ]
     }
   ],
-  "functions": {
-    "api/home.js": {
-      "includeFiles": "{index.html,photo-gallery.json}"
-    }
-  }
+  "buildCommand": "node tools/build-home-cards.mjs"
 }

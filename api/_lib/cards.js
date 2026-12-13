@@ -485,6 +485,27 @@ function defaultHomeSelection(props, limit) {
   return items.slice(0, max);
 }
 
+// علامات بتحدد مكان الكروت جوه index.html، عشان أدوات البناء تعرف
+// تمسح القديم وتحط الجديد من غير ما تلمس أي حاجة تانية في الصفحة.
+const SSR_START = '<!-- ssr-cards:start -->';
+const SSR_END = '<!-- ssr-cards:end -->';
+const WRAPPER_OPEN_RE = /<div id="propertiesWrapper"([^>]*)>/;
+const SSR_BLOCK_RE = /<!-- ssr-cards:start -->[\s\S]*?<!-- ssr-cards:end -->/;
+
+// بيحط الكروت جوه شبكة العقارات في الصفحة، وبيسجّل عددها في data-ssr-cards
+// عشان الجافاسكريبت يعرف إن فيه كروت جاهزة ميمسحهاش وهي بتستنى بيانات الشيت.
+// الدالة آمنة لو اتشغلت أكتر من مرة: بتشيل البلوك القديم قبل ما تحط الجديد.
+function injectCardsIntoHtml(html, cards) {
+  if (!html || !WRAPPER_OPEN_RE.test(html)) return html;
+  const count = (String(cards || '').match(/<article /g) || []).length;
+  let out = html.replace(SSR_BLOCK_RE, '');
+  out = out.replace(WRAPPER_OPEN_RE, (m, attrs) => {
+    const cleanAttrs = attrs.replace(/\s*data-ssr-cards="[^"]*"/, '');
+    return `<div id="propertiesWrapper"${cleanAttrs} data-ssr-cards="${count}">${SSR_START}${cards || ''}${SSR_END}`;
+  });
+  return out;
+}
+
 function renderHomeCardsHTML(props, options) {
   const opts = options || {};
   const list = defaultHomeSelection(props, opts.limit || 12);
@@ -504,6 +525,9 @@ module.exports = {
   buildCardHTML,
   defaultHomeSelection,
   renderHomeCardsHTML,
+  injectCardsIntoHtml,
+  SSR_START,
+  SSR_END,
   cardPriceLabel,
   extractArea,
   extractFloor,

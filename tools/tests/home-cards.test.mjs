@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const cards = require('../../api/_lib/cards.js');
 const sheetsource = require('../../api/_lib/sheetsource.js');
-const home = require('../../api/home.js');
 const properties = require('../../api/properties.js');
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
 // ===== فيكستشر صغير بنفس شكل استجابة gviz الحقيقية =====
 const COLS = [
@@ -82,10 +87,44 @@ test('الكارت فيه نفس محتوى كارت الموقع (عنوان، 
   assert.match(html, /تم البيع/); // شارة الوحدة المباعة
 });
 
-test('الكروت بتتحقن جوه شبكة العقارات ومعاها علامة إنها جاهزة من السيرفر', () => {
-  const html = '<div id="propertiesWrapper" class="properties-grid">' + '</div>';
-  const out = home._internals.injectCards(html, '<article data-id="1">أ</article><article data-id="2">ب</article>');
-  assert.match(out, /<div id="propertiesWrapper" data-ssr-cards="2" class="properties-grid"><article data-id="1">أ<\/article><article data-id="2">ب<\/article><\/div>/);
+test('الكروت بتتحقن جوه شبكة العقارات ومعاها عددها في data-ssr-cards', () => {
+  const html = '<div id="propertiesWrapper" class="properties-grid"></div>';
+  const out = cards.injectCardsIntoHtml(html, '<article data-id="1">أ</article><article data-id="2">ب</article>');
+  assert.match(out, /<div id="propertiesWrapper" class="properties-grid" data-ssr-cards="2"><!-- ssr-cards:start --><article data-id="1">أ<\/article><article data-id="2">ب<\/article><!-- ssr-cards:end --><\/div>/);
+});
+
+test('الحقن آمن لو اتشغّل أكتر من مرة: مفيش كروت مكررة ولا علامات متراكمة', () => {
+  const html = '<div id="propertiesWrapper" class="properties-grid"><!-- ssr-cards:start --><!-- ssr-cards:end --></div>';
+  const once = cards.injectCardsIntoHtml(html, '<article data-id="1">أ</article>');
+  const twice = cards.injectCardsIntoHtml(once, '<article data-id="9">ج</article>');
+  assert.equal((twice.match(/<article /g) || []).length, 1);
+  assert.equal((twice.match(/ssr-cards:start/g) || []).length, 1);
+  assert.match(twice, /data-ssr-cards="1"/);
+  assert.match(twice, /data-id="9"/);
+});
+
+test('index.html نفسه فيه مكان للكروت وعلامة العدد', () => {
+  assert.match(INDEX_HTML, /<div id="propertiesWrapper"[^>]*data-ssr-cards="\d+">\s*<!-- ssr-cards:start -->/);
+});
+
+// الحراسة الأهم: لو الشيت وقع، الجافاسكريبت ممنوع يمسح الكروت اللي جوه الصفحة
+// ولا يحط رسالة خطأ فوقها. لو الحد ده اتشال من index.html الاختبار بيفشل.
+test('الكروت اللي جوه الصفحة مبتتمسحش لو تحميل بيانات الشيت فشل', () => {
+  const loadError = INDEX_HTML.slice(INDEX_HTML.indexOf('function renderLoadError'), INDEX_HTML.indexOf('function renderLoadError') + 500);
+  assert.match(loadError, /serverCardsCount\(wrapper\) > 0/, 'renderLoadError لازم تسيب كروت الصفحة زي ما هي');
+  assert.match(loadError, /bindServerCardLinks/, 'renderLoadError لازم تخلي كروت الصفحة تفتح صفحة الوحدة');
+
+  const skeletons = INDEX_HTML.slice(INDEX_HTML.indexOf('function renderSkeletons'), INDEX_HTML.indexOf('function renderSkeletons') + 500);
+  assert.match(skeletons, /serverCardsCount\(wrapper\) > 0/, 'renderSkeletons ممنوعة تمسح كروت الصفحة');
+});
+
+test('الصفحة الجاهزة فيها ١٢ كارت عقار جوه الـ HTML من غير جافاسكريبت', () => {
+  const wrapperStart = INDEX_HTML.indexOf('<div id="propertiesWrapper"');
+  const block = INDEX_HTML.slice(wrapperStart, INDEX_HTML.indexOf('<!-- ssr-cards:end -->', wrapperStart));
+  assert.equal((block.match(/<article /g) || []).length, 12);
+  assert.match(block, /itemprop="name"/);
+  assert.match(block, /itemprop="price"/);
+  assert.match(block, /href="\/property\//);
 });
 
 test('لو الشيت مش راضي يرد، بنعرض آخر نسخة محفوظة بدل ما الصفحة تفضل فاضية', async () => {
@@ -156,39 +195,15 @@ test('لو مفيش أي نسخة سليمة خالص، كاش السيرفر ب
   }
 });
 
-test('الصفحة الرئيسية بترجّع الكروت جوه الـ HTML نفسه', async () => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const u = String(url);
-    if (u.includes('/api/properties')) return { ok: true, text: async () => FIXTURE };
-    if (u.includes('photo-gallery.json')) return { ok: true, text: async () => JSON.stringify({ galleries: {} }) };
-    throw new Error('unexpected fetch: ' + u);
-  };
-  try {
-    const res = await call(home, '/');
-    assert.equal(res.status, 200);
-    assert.equal((res.body.match(/<article /g) || []).length, 3);
-    assert.match(res.body, /data-ssr-cards="3"/);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-});
-
 // بتنادي endpoint بنفس شكل Vercel (req/res) وبترجّع الحالة والهيدرات والرد.
-function call(handler, url) {
+function callProperties() {
   return new Promise((resolve) => {
     const headers = {};
     const res = {
       statusCode: 200,
       setHeader: (k, v) => { headers[k] = v; },
-      status(code) { res.statusCode = code; return res; },
-      send(body) { resolve({ status: res.statusCode, headers, body: String(body) }); return res; },
       end: (body) => resolve({ status: res.statusCode, headers, body: body === undefined ? '' : String(body) })
     };
-    Promise.resolve(handler({ method: 'GET', headers: { host: 'www.capitalhome-eg.com' }, url }, res));
+    Promise.resolve(properties({ method: 'GET', headers: {}, url: '/api/properties' }, res));
   });
-}
-
-function callProperties() {
-  return call(properties, '/api/properties');
 }

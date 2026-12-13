@@ -1,0 +1,52 @@
+name: Refresh home cards
+
+# بيحدّث أول ١٢ كارت عقار جوه index.html من الشيت كل يوم، عشان لو سعر أو
+# وحدة اتغيّرت في الشيت الكروت اللي في الصفحة ماتفضلش قديمة.
+#
+# السكربت لو مش لاقي الشيت بيسيب الكروت زي ما هي وميعملش commit، فالتشغيل
+# اليومي مش بيغيّر حاجة طول ما مفيش جديد.
+on:
+  schedule:
+    - cron: '17 2 * * *' # كل يوم ٢:١٧ صباحاً UTC = ٤:١٧ صباحاً بتوقيت القاهرة
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-home-cards
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Rebuild the 12 cards from the sheet
+        run: node tools/build-home-cards.mjs
+
+      - name: Sanity check
+        run: |
+          test "$(grep -c '<article ' index.html)" -ge 12
+          grep -q 'data-ssr-cards="12"' index.html
+          grep -q 'ssr-cards:end' index.html
+
+      - name: Commit result
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "الكروت محدّثة بالفعل — مفيش commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "تحديث كروت الصفحة الرئيسية من الشيت (run ${GITHUB_RUN_NUMBER})"
+          git pull --rebase --autostash origin main
+          git push

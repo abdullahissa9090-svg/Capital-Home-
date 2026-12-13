@@ -1,0 +1,213 @@
+/* حاسبة التقسيط — نفس هوية الموقع (ذهبى على كحلى) */
+.ch-inst-open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    inline-size: 100%;
+    min-block-size: 44px;
+    margin-block: 0 4px;
+    padding: 9px 14px;
+    border: 1px solid #ae9051;
+    border-radius: 12px;
+    background: #f0d27c14;
+    color: #f0d27c;
+    font: inherit;
+    font-size: .92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .2s, border-color .2s;
+}
+.ch-inst-open:hover { background: #f0d27c2b; border-color: #f0d27c; }
+.ch-inst-open:focus-visible { outline: 2px solid #f0d27c; outline-offset: 2px; }
+
+.ch-inst {
+    --inst-ink: #f4f2ef;
+    --inst-muted: #b6b8c4;
+    --inst-gold: #f0d27c;
+    --inst-line: #333744;
+    position: fixed;
+    inset: 0;
+    inline-size: min(440px, calc(100% - 20px));
+    max-inline-size: none;
+    max-block-size: min(760px, calc(100dvh - 16px));
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #4a4130;
+    border-radius: 22px;
+    background: #11131b;
+    color: var(--inst-ink);
+    box-shadow: 0 28px 95px #000b;
+    font: inherit;
+    text-align: start;
+}
+.ch-inst[open] { display: flex; flex-direction: column; }
+.ch-inst::backdrop { background: #070810b5; }
+.ch-inst :focus-visible { outline: 2px solid var(--inst-gold); outline-offset: 2px; }
+
+.ch-inst-head {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 14px;
+    background: linear-gradient(125deg, #181a23, #1f1c17);
+    border-block-end: 1px solid var(--inst-line);
+}
+.ch-inst-mark {
+    inline-size: 40px;
+    block-size: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: #edcd7c;
+    color: #251c17;
+    border: 1px solid #ffebaf;
+}
+.ch-inst-mark svg { inline-size: 26px; block-size: 26px; }
+.ch-inst-headtext { min-inline-size: 0; }
+.ch-inst-head h2 { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
+.ch-inst-sub {
+    margin: 2px 0 0;
+    font-size: .78rem;
+    color: var(--inst-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ch-inst-close {
+    inline-size: 44px;
+    block-size: 44px;
+    border: 1px solid var(--inst-line);
+    border-radius: 12px;
+    background: none;
+    color: var(--inst-muted);
+    font: inherit;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.ch-inst-close:hover { background: #ffffff14; color: #fff; }
+
+.ch-inst-body {
+    min-block-size: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 12px 15px 10px;
+}
+.ch-inst-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid #3b3f4d;
+    border-radius: 13px;
+    background: #171a24;
+}
+.ch-inst-total span { font-size: .8rem; color: var(--inst-muted); }
+.ch-inst-total strong { font-size: 1.08rem; font-weight: 800; color: #7dd3fc; }
+
+.ch-inst-group { margin-block-start: 10px; }
+.ch-inst-group h3 { margin: 0 0 6px; font-size: .82rem; font-weight: 700; color: var(--inst-gold); }
+.ch-inst-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.ch-inst-chip {
+    min-block-size: 36px;
+    padding: 4px 10px;
+    border: 1px solid #4b4f5e;
+    border-radius: 10px;
+    background: none;
+    color: #dcdde6;
+    font: inherit;
+    font-size: .83rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ch-inst-chip:hover { border-color: var(--inst-gold); color: var(--inst-gold); }
+.ch-inst-chip.is-on {
+    background: #f0d27c22;
+    border-color: var(--inst-gold);
+    color: var(--inst-gold);
+}
+.ch-inst-field {
+    display: grid;
+    gap: 5px;
+    margin-block-start: 7px;
+    font-size: .76rem;
+    color: var(--inst-muted);
+}
+.ch-inst-field input {
+    inline-size: 100%;
+    min-block-size: 42px;
+    padding: 6px 11px;
+    border: 1px solid #515462;
+    border-radius: 10px;
+    background: #0c0e15;
+    color: var(--inst-ink);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+}
+.ch-inst-hint { margin: 5px 0 0; font-size: .74rem; color: var(--inst-muted); }
+
+.ch-inst-foot {
+    flex: none;
+    padding: 8px 15px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #171920;
+    border-block-start: 1px solid #333744;
+}
+.ch-inst-result {
+    padding: 9px 12px;
+    border: 1px solid #7b6732;
+    border-radius: 14px;
+    background: linear-gradient(160deg, #1d1a13, #14161f);
+}
+.ch-inst-result-label { display: block; font-size: .78rem; color: #e2c98e; }
+.ch-inst-amount {
+    display: block;
+    margin-block-start: 1px;
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #ffe49a;
+}
+.ch-inst-facts {
+    display: grid;
+    gap: 3px;
+    margin: 8px 0 0;
+    padding-block-start: 7px;
+    border-block-start: 1px solid #3c372a;
+}
+.ch-inst-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: .76rem; }
+.ch-inst-facts dt { color: var(--inst-muted); }
+.ch-inst-facts dd { margin: 0; font-weight: 700; color: #fff; }
+.ch-inst-facts div[hidden] { display: none; }
+
+.ch-inst-note { margin: 10px 0 2px; font-size: .7rem; line-height: 1.55; color: #9b9ea9; }
+.ch-inst-wa {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    inline-size: 100%;
+    min-block-size: 44px;
+    margin-block-start: 8px;
+    padding: 6px 12px;
+    border-radius: 11px;
+    background: #9ee9bd;
+    color: #0e2a1d;
+    font-size: .93rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+.ch-inst-wa:hover { background: #b7f3d0; }
+
+@media (max-width: 480px) {
+    .ch-inst { inset: auto 0 max(8px, env(safe-area-inset-bottom)) 0; max-block-size: calc(100dvh - 12px); border-radius: 18px; }
+    .ch-inst-head { padding: 10px 12px; }
+    .ch-inst-body { padding: 10px 12px 8px; }
+    .ch-inst-foot { padding: 9px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+    .ch-inst-amount { font-size: 1.5rem; }
+}

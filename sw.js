@@ -1,7 +1,7 @@
 // Service Worker - كابيتال هوم
 // إصدار الكاش: غيّر الرقم ده مع أي تحديث كبير للملفات الأساسية عشان
 // المتصفح يجبر تحميل نسخة جديدة بدل ما يفضل شايل القديمة.
-const CACHE_VERSION = 'v40-property-match-assistant';
+const CACHE_VERSION = 'v41-installment-calculator';
 const SHELL_CACHE = `capital-home-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `capital-home-runtime-${CACHE_VERSION}`;
 const SHEET_CACHE = `capital-home-sheet-${CACHE_VERSION}`;
@@ -16,6 +16,8 @@ const SHELL_ASSETS = [
   '/brand-logo-144.webp',
   '/property-match-assistant.css',
   '/property-match-assistant.mjs',
+  '/installment-calculator.css',
+  '/installment-calculator.mjs',
   '/images/placeholder.webp',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

@@ -70,6 +70,27 @@ function cellText(cell) {
   return cell.f !== null && cell.f !== undefined ? String(cell.f).trim() : '';
 }
 
+// رقم صافي من خلية الشيت ("2,805,000" → 2805000) لحاسبة التقسيط
+function toAmount(raw) {
+  const text = String(raw == null ? '' : raw).replace(/[٬,]/g, '').trim();
+  return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : 0;
+}
+
+// نفس تشفير حاسبة التقسيط في index.html: base64 عشان أي علامة تنصيص
+// في اسم الوحدة متكسرش الـHTML attribute.
+function instPayload(unit) {
+  const data = {
+    total: unit.total,
+    down: unit.downPayment,
+    percent: unit.downPaymentPercent,
+    years: unit.installmentPeriod,
+    frequency: unit.paymentSystem,
+    title: unit.title,
+    code: unit.id
+  };
+  return Buffer.from(JSON.stringify(data), 'utf8').toString('base64');
+}
+
 async function fetchText(url, ms) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
@@ -198,9 +219,12 @@ async function loadUnits(kind, id) {
         unitType: get(r, 'unittype'),
         space: get(r, 'space'),
         price: get(r, 'totalprice'),
+        total: toAmount(get(r, 'totalprice')),
         pricePerMeter: get(r, 'pricepermeter'),
         downPayment: get(r, 'downpayment'),
+        downPaymentPercent: get(r, 'downpaymentpercent'),
         installmentPeriod: get(r, 'installmentperiod'),
+        paymentSystem: get(r, 'paymentsystem'),
         deliveryDate: get(r, 'deliverydate'),
         status,
         sold: status.includes('مباع')
@@ -282,12 +306,19 @@ function unitCard(unit, project, cfg, photo) {
     unit.deliveryDate ? ['التسليم', unit.deliveryDate] : null
   ].filter(Boolean);
 
+  // زرار الحاسبة بيظهر على وحدات الكمبوندات والمولات اللي لها سعر إجمالي
+  const canCalculate = !unit.sold && unit.total > 0;
+  const calcHtml = canCalculate
+    ? `<button type="button" class="ch-inst-open" data-ch-inst="${esc(instPayload(unit))}">🧮 احسب القسط</button>`
+    : '';
+
   return `<article class="unit-card">
     ${photo ? `<img class="unit-photo" src="${esc(photo)}" alt="${esc(unit.title)}" loading="lazy">` : ''}
     <h3>${esc(unit.title)}${unit.sold ? ' <span class="badge-sold">تم البيع</span>' : ''}</h3>
     <div class="unit-rows">${rows
       .map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`)
       .join('')}</div>
+    ${calcHtml}
     <a class="btn-wa" href="https://wa.me/${PHONE.replace('+', '')}?text=${waText}" rel="noopener">💬 اسأل عن الوحدة على واتساب</a>
   </article>`;
 }
@@ -377,7 +408,7 @@ function renderProjectPage(origin, cfg, project, units, siblings, photos, unitPh
         .join('')}</div></div>`
     : '';
 
-  const body = `${EXTRA_CSS}${headerHTML()}
+  const body = `${EXTRA_CSS}<link rel="stylesheet" href="/installment-calculator.css">${headerHTML()}
 <nav class="crumbs"><a href="/">الرئيسية</a> · <a href="/#${cfg.kind === 'mall' ? 'malls' : 'compounds'}">${esc(cfg.plural)}</a> · ${esc(project.name)}</nav>
 <h1>${esc(cfg.label + ' ' + project.name)}</h1>
 ${project.status ? `<div class="status-line">${esc(project.status)}</div>` : ''}
@@ -402,7 +433,8 @@ ${project.paymentSystems ? `<div class="section"><h2>أنظمة السداد</h2
 ${project.mapUrl ? `<div class="section"><a class="btn-map" href="${esc(project.mapUrl)}" target="_blank" rel="noopener">📍 اعرف الموقع على الخريطة</a></div>` : ''}
 ${unitsHtml}
 ${siblingsHtml}
-${footerHTML()}`;
+${footerHTML()}
+<script type="module" src="/installment-calculator.mjs"></script>`;
 
   const jsonLd = {
     '@context': 'https://schema.org',

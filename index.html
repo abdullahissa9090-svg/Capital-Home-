@@ -63,6 +63,7 @@
     <link rel="preload" href="/fonts/ibm-plex-sans-arabic-600-arabic-v15.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/fonts/fonts.css">
     <link rel="stylesheet" href="/property-match-assistant.css">
+    <link rel="stylesheet" href="/installment-calculator.css">
 
     <script type="application/ld+json">
     {
@@ -2543,6 +2544,15 @@
             return suffix ? `${formatted} ${suffix}` : formatted;
         }
 
+        // بيانات حاسبة التقسيط بتروح للزرار مشفّرة base64، عشان أي علامة تنصيص
+        // أو علامة & في اسم الوحدة متكسرش الـHTML attribute.
+        function encodeInstPayload(obj) {
+            const bytes = new TextEncoder().encode(JSON.stringify(obj));
+            let binary = '';
+            bytes.forEach(b => { binary += String.fromCharCode(b); });
+            return btoa(binary);
+        }
+
         function buildCompoundUnitCard(unit, index) {
             const cardEl = document.createElement('article');
             const statusBorder = unit.isSold ? 'border-red-900/50' : (unit.isReserved ? 'border-amber-700/50' : 'border-white/5');
@@ -2590,6 +2600,20 @@
                 `<div class="text-sm text-zinc-300 font-medium flex items-start gap-2 before:content-['✓'] before:text-goldCustom before:text-base before:font-bold before:mt-[-2px]">${f}</div>`
             ).join('');
 
+            // حاسبة التقسيط: بتظهر على وحدات الكمبوندات والمولات اللي لها سعر
+            // إجمالي. لو الشيت فيه شروط سداد منظمة بتفتح عليها، ولو لأ بتفتح على
+            // قيم افتراضية والزائر بيغيّرها. الوحدات المباعة مش بيظهر لها زرار.
+            const canCalculate = !unit.isSold && unit.price > 0;
+            const instButtonHTML = canCalculate ? `<button type="button" class="ch-inst-open" data-ch-inst="${encodeInstPayload({
+                total: unit.price,
+                down: unit.downPayment,
+                percent: unit.downPaymentPercent,
+                years: unit.installmentPeriod,
+                frequency: unit.paymentSystem,
+                title: decodeEntities(unit.title),
+                code: unit.id
+            })}">🧮 احسب القسط</button>` : '';
+
             const isSold = unit.isSold;
             const unitPhotos = photoGallery[unit.id] || [];
             const unitPhotoHTML = unitPhotos.length
@@ -2612,6 +2636,7 @@
                     ${unit.totalPriceText ? `<div class="text-xl font-extrabold text-priceBlue mb-3 tracking-tight">${formatMoney(unit.totalPriceText, 'جنيه')}</div>` : ''}
                     <div class="flex flex-wrap gap-2 mb-4">${metaBadges}</div>
                     ${paymentPlanHTML}
+                    ${instButtonHTML}
                     ${featureItems ? `<div class="flex flex-col gap-2 bg-white/[0.02] p-4 rounded-xl border border-white/5 mb-4">${featureItems}</div>` : ''}
                     ${unit.isSold ? '' : `<div><button type="button" class="btn-cmp ${compareIds.includes(unit.id) ? 'is-active' : ''}" data-id="${unit.id}" aria-pressed="${compareIds.includes(unit.id)}">${compareIds.includes(unit.id) ? '✓ ضمن المقارنة' : '⚖️ قارن'}</button></div>`}
                     <div class="flex gap-2 mt-auto">
@@ -4269,5 +4294,8 @@
             });
         }
     </script>
+
+    <!-- حاسبة التقسيط: بتراقب أي زرار "احسب القسط" في كروت وحدات الكمبوندات والمولات -->
+    <script type="module" src="/installment-calculator.mjs"></script>
 </body>    
 </html>

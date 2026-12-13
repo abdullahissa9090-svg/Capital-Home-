@@ -137,6 +137,5 @@
         }
       ]
     }
-  ],
-  "buildCommand": "node tools/build-home-cards.mjs"
+  ]
 }

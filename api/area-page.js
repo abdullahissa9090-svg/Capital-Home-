@@ -17,6 +17,7 @@ const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
 const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
 const BASE_URL = 'https://www.capitalhome-eg.com';
+const { getMainSheetText } = require('./_lib/sheetsource');
 const SITE_NAME = 'كابيتال هوم';
 
 // نفس منطق normalizeLocationCategory اللي في index.html بالظبط:
@@ -93,8 +94,9 @@ async function fetchText(url, ms) {
   }
 }
 
-async function fetchAreaProperties(area) {
-  const text = await fetchText(SHEET_GVIZ_URL, 6000);
+// text: نص الشيت (من كاش السيرفر). لو مش موجود بنقراه مباشرة زي الأول.
+async function fetchAreaProperties(area, sheetText) {
+  const text = sheetText || await fetchText(SHEET_GVIZ_URL, 6000);
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end < start) throw new Error('bad gviz response');
@@ -238,7 +240,10 @@ module.exports = async (req, res) => {
 
   let props = [];
   try {
-    props = await fetchAreaProperties(area);
+    // بنقرا الشيت من كاش السيرفر: لو الشيت اتقفل أو اتأخر بنعرض آخر نسخة سليمة
+    // بدل ما القايمة تطلع فاضية.
+    const sheet = await getMainSheetText(origin);
+    props = await fetchAreaProperties(area, sheet.text);
   } catch (e) {
     console.error('area-page: sheet lookup failed:', e && e.message);
   }

@@ -7,6 +7,7 @@ const SHEET_ID = '1ghSjffYNF3HaeokjO6kQTTAoL0o7AKZkyUbkJihqmSs';
 const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
 const BASE_URL = 'https://www.capitalhome-eg.com';
+const { getMainSheetText, originFromRequest } = require('./_lib/sheetsource');
 
 const PAYMENT_PLAN_KEYWORDS = [
   ['offer', 'الأوفر'],
@@ -60,13 +61,16 @@ function parseGvizResponse(text) {
   return JSON.parse(text.substring(start, end + 1));
 }
 
-async function fetchPropertyIds() {
+async function fetchPropertyIds(sheetText) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(SHEET_GVIZ_URL, { signal: controller.signal });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const text = await response.text();
+    let text = sheetText;
+    if (!text) {
+      const response = await fetch(SHEET_GVIZ_URL, { signal: controller.signal });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      text = await response.text();
+    }
     const data = parseGvizResponse(text);
 
     const cols = (data && data.table && data.table.cols) || [];
@@ -181,7 +185,9 @@ ${propertyEntries}
 
 module.exports = async (req, res) => {
   try {
-    const [ids, projects] = await Promise.all([fetchPropertyIds(), fetchAllProjectIds()]);
+    // نفس كاش السيرفر: لو الشيت اتقفل، الخريطة بتتبني من آخر نسخة سليمة.
+    const sheet = await getMainSheetText(originFromRequest(req));
+    const [ids, projects] = await Promise.all([fetchPropertyIds(sheet.text), fetchAllProjectIds()]);
     const xml = buildSitemapXml(ids, projects);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     // كاش قصير على مستوى الـ CDN مع السماح بتقديم نسخة قديمة أثناء

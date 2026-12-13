@@ -18,6 +18,7 @@ const BASE_URL = 'https://www.capitalhome-eg.com';
 const SITE_NAME = 'كابيتال هوم';
 const PHONE = '+201555086599';
 const PHONE_DISPLAY = '015 5508 6599';
+const { getMainSheetText } = require('./_lib/sheetsource');
 
 const ID_RE = /^[\w\-. \u0600-\u06FF]{1,60}$/;
 
@@ -154,8 +155,9 @@ function rowToProperty(get) {
 }
 
 // بيرجّع { prop }
-async function loadProperty(id) {
-  const data = parseGviz(await fetchText(SHEET_GVIZ_URL, 6000));
+// sheetText: نص الشيت (من كاش السيرفر). لو مش موجود بنقراه مباشرة زي الأول.
+async function loadProperty(id, sheetText) {
+  const data = parseGviz(sheetText || await fetchText(SHEET_GVIZ_URL, 6000));
   const cols = (data && data.table && data.table.cols) || [];
   const rows = (data && data.table && data.table.rows) || [];
   const map = {};
@@ -613,10 +615,22 @@ module.exports = async (req, res) => {
   if (!ID_RE.test(id)) return send(res, 404, render404(origin), CACHE_404);
 
   let loaded;
+  let sheetSource = '';
   try {
-    loaded = await loadProperty(id);
+    // بنقرا الشيت من كاش السيرفر: لو الشيت اتقفل أو اتأخر بنعرض آخر نسخة سليمة.
+    const sheet = await getMainSheetText(origin);
+    sheetSource = sheet.source;
+    if (!sheet.text) throw new Error('sheet_unavailable');
+    loaded = await loadProperty(id, sheet.text);
   } catch (e) {
     console.error('property-page: sheet lookup failed:', e && e.message);
+    res.setHeader('Retry-After', '60');
+    return send(res, 503, renderUnavailable(origin), 'no-store');
+  }
+
+  // لو بنعرض من النسخة المحفوظة والوحدة مش موجودة فيها، فده مش دليل إنها
+  // اتشالت من الشيت — بنقول "مش متاحة دلوقتي" بدل 404.
+  if (!loaded.prop && sheetSource === 'snapshot') {
     res.setHeader('Retry-After', '60');
     return send(res, 503, renderUnavailable(origin), 'no-store');
   }

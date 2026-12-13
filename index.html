@@ -61,7 +61,8 @@
     <link rel="preload" href="/fonts/ibm-plex-sans-arabic-400-arabic-v15.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/ibm-plex-sans-arabic-500-arabic-v15.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/ibm-plex-sans-arabic-600-arabic-v15.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/fonts/fonts.css">    
+    <link rel="stylesheet" href="/fonts/fonts.css">
+    <link rel="stylesheet" href="/property-match-assistant.css">
 
     <script type="application/ld+json">
     {
@@ -569,7 +570,11 @@
             <a href="tel:+201555086599" class="inline-flex flex-1 sm:flex-none items-center justify-center bg-white/5 backdrop-blur-sm border border-white/10 text-white px-5 sm:px-8 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all duration-300 hover:-translate-y-1 hover:bg-white/10">📞 اتصال مباشر</a>
         </div>
 
-        <div class="mt-2 relative z-10">
+        <div class="ch-match-entry mt-2 relative z-10">
+            <button type="button" id="chMatchOpen" aria-haspopup="dialog" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.5a7.5 7.5 0 1 1 13.2-4Z"/><path d="M9 11.5h.01m3.5 0h.01m3.5 0h.01" stroke-width="2.8" stroke-linecap="round"/></svg>
+                ساعدني أختار عقار
+            </button>
             <a href="https://www.facebook.com/share/18r4WMrg12/" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-zinc-500 hover:text-goldCustom transition-colors duration-300">تابعنا على فيسبوك</a>
         </div>
     </header>
@@ -891,6 +896,29 @@
         </div>
     </footer>  
 
+    <dialog id="chMatchDialog" class="ch-match" dir="rtl" aria-labelledby="chMatchTitle">
+        <header class="ch-match-head">
+            <span class="ch-match-mark" aria-hidden="true"><img src="/brand-logo-144.webp" alt="" width="32" height="32"></span>
+            <div>
+                <p class="ch-match-brand">كابيتال هوم</p>
+                <h2 id="chMatchTitle">مساعد اختيار العقار</h2>
+            </div>
+            <form method="dialog" class="ch-match-close">
+                <button type="submit" aria-label="إغلاق" autofocus><span aria-hidden="true">×</span></button>
+            </form>
+        </header>
+        <div class="ch-match-body" id="chMatchBody" aria-busy="true">
+            <p class="ch-match-bubble" role="status">بنجهّز مساعد الترشيح…</p>
+        </div>
+        <footer class="ch-match-footer">
+            <p id="chMatchHandoff">عايز ترشيح أدق؟ كلم فريق كابيتال هوم.</p>
+            <a class="ch-match-wa" href="https://wa.me/201555086599?text=%D8%A3%D9%87%D9%84%D8%A7%D9%8B+%D9%83%D8%A7%D8%A8%D9%8A%D8%AA%D8%A7%D9%84+%D9%87%D9%88%D9%85%D8%8C+%D8%AC%D8%B1%D9%91%D8%A8%D8%AA+%D9%85%D8%B3%D8%A7%D8%B9%D8%AF+%D8%A7%D9%84%D8%AA%D8%B1%D8%B4%D9%8A%D8%AD+%D8%B9%D9%84%D9%89+%D8%A7%D9%84%D9%85%D9%88%D9%82%D8%B9+%D9%88%D8%B9%D8%A7%D9%8A%D8%B2+%D8%AA%D8%B1%D8%B4%D9%8A%D8%AD+%D8%A3%D9%86%D8%B3%D8%A8+%D9%84%D8%B7%D9%84%D8%A8%D9%8A." target="_blank" rel="noopener noreferrer">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.6-.8L4 20.5l1.3-4.7A8.5 8.5 0 1 1 21 11.5Z"/><path d="M10 8.2c-.6-.9-1.7.3-1.5 1.4.3 1.7 2.8 4.2 4.7 4.9 1.2.4 2.5-.6 2.2-1.1-.3-.5-1.6-1.2-2-1.1-.4.1-.6.8-1.1.6-.8-.4-1.9-1.5-2.2-2.3-.1-.4.5-.7.5-1.1 0-.3-.3-.9-.6-1.3Z" stroke-linejoin="round"/></svg>
+                كلمنا على واتساب
+            </a>
+        </footer>
+    </dialog>
+
     <script>    
     (() => {
         // ==========================================================
@@ -1136,7 +1164,8 @@
             };
 
             const statusNorm = String(status || '').trim().toLowerCase();
-            if (statusNorm === 'sold' || statusNorm.includes('مباع')) {
+            prop.isReserved = /reserved|محجوز/.test(statusNorm);
+            if (statusNorm === 'sold' || statusNorm.includes('مباع') || statusNorm.includes('تم البيع')) {
                 prop.status = 'sold';
             } else if (statusNorm === 'negotiating' || statusNorm === 'negotiation' || statusNorm.includes('التفاوض')) {
                 prop.status = 'negotiating';
@@ -1278,6 +1307,7 @@
                 if (!busy) {
                     propertiesData = freshList;
                     dataLoadError = false;
+                    $id('chMatchDialog')?.dispatchEvent(new Event('ch-match-catalog-updated'));
                     try {
                         renderLocationChips();
                         renderHomeSections();
@@ -4055,6 +4085,39 @@
 
         // شريط علوي رفيع (لوجو + واتساب) بيظهر بس بعد ما المستخدم ينزل تحت الهيدر الرئيسي،
         // بيختفي تاني لو رجع لفوق عشان ميتكررش مع الهيدر الأصلي.
+        // نفس الكتالوج اللي الصفحة بتقراه. المساعد مبيطلبش الشيت تاني.
+        function bindPropertyMatch(sheetReady) {
+            const opener = $id('chMatchOpen');
+            const dialog = $id('chMatchDialog');
+            if (!opener || !dialog || typeof dialog.showModal !== 'function') return;
+            let assistant;
+            opener.hidden = false;
+            opener.addEventListener('click', () => {
+                if (dialog.open) return;
+                dialog.showModal();
+                assistant ||= import('/property-match-assistant.mjs').then(({ mountAssistant }) => mountAssistant({
+                    dialog,
+                    sheetReady,
+                    getCatalog: () => propertiesData.map(prop => ({
+                        ...prop,
+                        title: decodeEntities(prop.title),
+                        priceText: decodeEntities(prop.priceText),
+                        location: normalizeLocationCategory(decodeEntities(prop.locationCategory)),
+                        area: getAreaValue(prop),
+                        meta: prop.meta.map(decodeEntities),
+                        bullets: prop.bullets.map(decodeEntities),
+                        url: buildPropertyViewPath(prop.id)
+                    })),
+                    hasCatalogError: () => dataLoadError
+                })).catch(() => {
+                    const panel = $id('chMatchBody');
+                    panel.setAttribute('aria-busy', 'false');
+                    panel.firstElementChild.textContent = 'المساعد مش متاح دلوقتي. كلمنا على واتساب وهنساعدك.';
+                    assistant = null;
+                });
+            });
+        }
+
         function initApp() {
             try {
                 const savedLead = localStorage.getItem('lastLead');
@@ -4079,7 +4142,9 @@
 
             const galleryLoaded = loadPhotoGallery(); // مبترفضش أبداً (لو فشل الموقع بيكمّل عادي)
             photoGalleryReady = galleryLoaded;
-            const propertiesDone = loadPropertiesFromSheet().then(() => galleryLoaded).then(() => {
+            const sheetReady = loadPropertiesFromSheet();
+            bindPropertyMatch(sheetReady);
+            const propertiesDone = sheetReady.then(() => galleryLoaded).then(() => {
                 if (dataLoadError) {
                     renderLoadError();
                     return;

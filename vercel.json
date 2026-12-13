@@ -141,5 +141,13 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/home.js": {
+      "includeFiles": [
+        "index.html",
+        "photo-gallery.json"
+      ]
+    }
+  }
 }

@@ -9,6 +9,8 @@
 // الكروت اللي بتتحقن هنا هي نفس كروت الموقع بالظبط (نفس الماركب والكلاسات)،
 // وأول ما بيانات الشيت توصل الجافاسكريبت بيرسم القايمة الكاملة مكانها.
 
+const fs = require('fs');
+const path = require('path');
 const { getMainSheetText, originFromRequest, fetchText } = require('./_lib/sheetsource');
 const { parseProperties, renderHomeCardsHTML } = require('./_lib/cards');
 
@@ -17,9 +19,27 @@ const CDN_CACHE = 'public, s-maxage=300, stale-while-revalidate=86400';
 const INDEX_TIMEOUT_MS = 6000;
 const WRAPPER_RE = /(<div id="propertiesWrapper"[^>]*>)(<\/div>)/;
 
+// ملفات الموقع الثابتة: بنقراها من نسخة الدالة نفسها (أسرع، وبتشتغل حتى لو
+// الصفحة محمية بجدار دخول زي نسخ المعاينة)، ولو مش موجودة بنجيبها من الموقع.
+function readLocal(rel) {
+  try { return fs.readFileSync(path.join(process.cwd(), rel), 'utf8'); } catch (e) { return ''; }
+}
+
+async function loadIndexHtml(origin) {
+  const local = readLocal('index.html');
+  if (local && local.indexOf('id="propertiesWrapper"') !== -1) return local;
+  try {
+    const fetched = await fetchText(origin + '/index.html', INDEX_TIMEOUT_MS);
+    return fetched && fetched.indexOf('id="propertiesWrapper"') !== -1 ? fetched : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 async function loadPhotoGallery(origin) {
   try {
-    const data = JSON.parse(await fetchText(origin + '/photo-gallery.json', 4000));
+    const raw = readLocal('photo-gallery.json') || await fetchText(origin + '/photo-gallery.json', 4000);
+    const data = JSON.parse(raw);
     return (data && data.galleries) || {};
   } catch (e) {
     return {};
@@ -49,14 +69,10 @@ function sendHtml(res, status, html, cache, extraHeaders) {
 module.exports = async (req, res) => {
   const origin = originFromRequest(req);
 
-  let html = '';
-  try {
-    html = await fetchText(origin + '/index.html', INDEX_TIMEOUT_MS);
-  } catch (e) {
-    console.error('home: index.html fetch failed:', e && e.message);
-  }
+  let html = await loadIndexHtml(origin);
 
   if (!html) {
+    console.error('home: index.html not available');
     // أضمن رد: نودّي الزائر على ملف الصفحة الثابت بدل ما الرئيسية تفشل.
     res.statusCode = 302;
     res.setHeader('Location', '/index.html');

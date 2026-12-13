@@ -156,15 +156,39 @@ test('لو مفيش أي نسخة سليمة خالص، كاش السيرفر ب
   }
 });
 
-// بتنادي /api/properties بنفس شكل Vercel (req/res) وبترجّع الحالة والهيدرات والرد.
-function callProperties() {
+test('الصفحة الرئيسية بترجّع الكروت جوه الـ HTML نفسه', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/api/properties')) return { ok: true, text: async () => FIXTURE };
+    if (u.includes('photo-gallery.json')) return { ok: true, text: async () => JSON.stringify({ galleries: {} }) };
+    throw new Error('unexpected fetch: ' + u);
+  };
+  try {
+    const res = await call(home, '/');
+    assert.equal(res.status, 200);
+    assert.equal((res.body.match(/<article /g) || []).length, 3);
+    assert.match(res.body, /data-ssr-cards="3"/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// بتنادي endpoint بنفس شكل Vercel (req/res) وبترجّع الحالة والهيدرات والرد.
+function call(handler, url) {
   return new Promise((resolve) => {
     const headers = {};
     const res = {
       statusCode: 200,
       setHeader: (k, v) => { headers[k] = v; },
+      status(code) { res.statusCode = code; return res; },
+      send(body) { resolve({ status: res.statusCode, headers, body: String(body) }); return res; },
       end: (body) => resolve({ status: res.statusCode, headers, body: body === undefined ? '' : String(body) })
     };
-    Promise.resolve(properties({ method: 'GET', headers: {}, url: '/api/properties' }, res));
+    Promise.resolve(handler({ method: 'GET', headers: { host: 'www.capitalhome-eg.com' }, url }, res));
   });
+}
+
+function callProperties() {
+  return call(properties, '/api/properties');
 }

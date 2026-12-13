@@ -204,12 +204,16 @@ async function loadUnits(kind, id) {
     const cols = (data && data.table && data.table.cols) || [];
     const rows = (data && data.table && data.table.rows) || [];
     const map = columnMap(cols);
-    if (map.compoundid === undefined) return [];
+    // عمود ربط الوحدة بالمشروع اسمه compoundId في CompoundUnits وmallId في
+    // MallUnits. قبل كده كان بيتأكد من compoundid بس، فصفحة المول كانت
+    // بترجع من غير وحدات خالص.
+    const ownerKey = map.compoundid !== undefined ? 'compoundid' : (map.mallid !== undefined ? 'mallid' : null);
+    if (!ownerKey) return [];
     const get = (r, k) => (map[k] === undefined ? '' : cellText(r && r.c && r.c[map[k]]));
     const wanted = String(id || '').trim().toLowerCase();
     const out = [];
     for (const r of rows) {
-      if (String(get(r, 'compoundid')).trim().toLowerCase() !== wanted) continue;
+      if (String(get(r, ownerKey)).trim().toLowerCase() !== wanted) continue;
       const title = cleanName(get(r, 'title'));
       if (!title) continue;
       const status = get(r, 'status');

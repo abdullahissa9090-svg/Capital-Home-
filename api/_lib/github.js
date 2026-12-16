@@ -33,6 +33,11 @@ function cfg() {
 
 async function gh(method, path, body) {
   const { token } = cfg();
+  return ghWith(token, method, path, body);
+}
+
+// نفس gh لكن بتوكن صريح، عشان الطلبات تروح لريبو تاني (الخاص) بنفس التوكن.
+async function ghWith(token, method, path, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try {
@@ -177,67 +182,56 @@ async function commitGallery({ id, files, urls, message }) {
 }
 
 // ===== طلبات العملاء (فورم "لم تجد مواصفات عقارك") =====
-// بنخزّن كل طلب سطر JSON في فرع منفصل (LEADS_BRANCH، افتراضي leads) عشان
-// كل طلب ميعملش نشر جديد على الإنتاج. الفرع بيتعمل لوحده أول مرة.
+// التخزين في ريبو GitHub **خاص (private)** منفصل عن ريبو الموقع.
+// ريبو الموقع عام (public)، فأي كتابة فيه معناها إن اسم العميل ورقمه يبقوا
+// متاحين لأي حد على النت — عشان كده مفيش أي مسار هنا بيكتب على ريبو الموقع.
+// اسم الريبو الخاص افتراضي، وينفع يتغيّر من إعدادات فيرسل بـ LEADS_REPO
+// من غير ما نلمس الكود.
 const LEADS_PATH = "leads/leads.jsonl";
-const LEADS_BRANCH = () => process.env.LEADS_BRANCH || "leads";
+const DEFAULT_LEADS_REPO = "abdullahissa9090-svg/Capital-Home-Leads";
+const LEADS_BRANCH = "main";
 
-async function ensureLeadsBranch() {
-  const { repo, branch } = cfg();
-  const leadsBranch = LEADS_BRANCH();
-  try {
-    await gh("GET", `/repos/${repo}/git/ref/heads/${leadsBranch}`);
-    return leadsBranch;
-  } catch (e) {
-    if (!(e instanceof GhError) || e.status !== 404) throw e;
-  }
-  const base = await gh("GET", `/repos/${repo}/git/ref/heads/${branch}`);
-  try {
-    await gh("POST", `/repos/${repo}/git/refs`, {
-      ref: `refs/heads/${leadsBranch}`,
-      sha: base.object.sha,
-    });
-  } catch (e) {
-    // لو اتعمل في نفس اللحظة من طلب تاني، تمام
-    if (!(e instanceof GhError) || e.status !== 422) throw e;
-  }
-  return leadsBranch;
-}
-
-async function readLeadsFile(leadsBranch) {
-  const { repo } = cfg();
-  try {
-    const f = await gh(
-      "GET",
-      `/repos/${repo}/contents/${LEADS_PATH}?ref=${encodeURIComponent(leadsBranch)}`
-    );
-    return {
-      sha: f.sha,
-      text: Buffer.from(f.content || "", "base64").toString("utf8"),
-    };
-  } catch (e) {
-    if (e instanceof GhError && e.status === 404) return { sha: null, text: "" };
+function leadsCfg() {
+  const token = process.env.GITHUB_TOKEN || "";
+  const repo = String(process.env.LEADS_REPO || DEFAULT_LEADS_REPO).trim();
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    const e = new Error("leads_not_configured");
+    e.code = "leads_not_configured";
     throw e;
   }
+  return { token, repo, branch: LEADS_BRANCH };
 }
 
-// بيضيف سطر واحد. بيرجع true لو اتحفظ فعلاً.
+// بيضيف سطر واحد لملف الطلبات في الريبو الخاص. بيرجع true لو اتحفظ فعلاً.
 async function appendLeadRow(entry) {
-  const { repo } = cfg();
-  const leadsBranch = await ensureLeadsBranch();
+  const { token, repo, branch } = leadsCfg();
   const line = JSON.stringify(entry) + "\n";
   for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await readLeadsFile(leadsBranch);
+    let current = { sha: null, text: "" };
     try {
-      await gh("PUT", `/repos/${repo}/contents/${LEADS_PATH}`, {
+      const f = await ghWith(
+        token,
+        "GET",
+        `/repos/${repo}/contents/${LEADS_PATH}?ref=${encodeURIComponent(branch)}`
+      );
+      current = {
+        sha: f.sha,
+        text: Buffer.from(f.content || "", "base64").toString("utf8"),
+      };
+    } catch (e) {
+      if (!(e instanceof GhError) || e.status !== 404) throw e;
+    }
+    try {
+      await ghWith(token, "PUT", `/repos/${repo}/contents/${LEADS_PATH}`, {
         message: `طلب عميل جديد (${entry && entry.id ? entry.id : "lead"})`,
         content: Buffer.from(current.text + line, "utf8").toString("base64"),
-        branch: leadsBranch,
+        branch,
         ...(current.sha ? { sha: current.sha } : {}),
       });
       return true;
     } catch (e) {
-      const conflict = e instanceof GhError && (e.status === 409 || e.status === 422);
+      const conflict =
+        e instanceof GhError && (e.status === 409 || e.status === 422);
       if (!conflict) throw e;
     }
   }

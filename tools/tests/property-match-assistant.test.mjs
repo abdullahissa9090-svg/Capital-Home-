@@ -21,12 +21,19 @@ test('does not infer rooms from other numbers, partial descriptions or conflicts
     assert.equal(roomCount({ ...home, category: 'محل' }), null);
 });
 
-test('enforces four criteria and excludes unverified total, sold, negotiating and reserved', () => {
+test('enforces four criteria and excludes unknown total, sold, negotiating and reserved', () => {
+    // price = الإجمالي المحسوب في الصفحة، وبيبقى صفر لو الشيت مفيهوش إجمالي.
     const excluded = [ { status: 'sold' }, { status: 'negotiating' }, { isReserved: true }, { price: 0 }, { price: 2000001 },
-        { priceText: 'مدفوع ٩٠٠ ألف' }, { paymentPlan: { offer: '500000' } }, { bullets: ['تم سداد 5 أقساط'] },
-        { area: 99 }, { area: undefined }, { location: 'المنيا' }, { meta: ['4 غرف'] }, { meta: [] } ];
+        { price: undefined }, { area: 99 }, { area: undefined }, { location: 'المنيا' }, { meta: ['4 غرف'] }, { meta: [] } ];
     const rows = excluded.map((row, index) => ({ ...home, ...row, id: `no-${index}` }));
     assert.deepEqual(matchProperties([home, ...rows], criteria).map(row => row.id), ['base']);
+});
+
+test('a unit with a payment plan still matches on its computed total, not on the down payment', () => {
+    // شقة إجماليها 1,526,000 (مقدم مدفوع 438,300 + أوفر 120,000 + متبقي 967,700)
+    const resale = { ...home, id: 'resale', price: 1526000, entry: 558300, paymentPlan: { paid: '438300', offer: '120000', remaining: '967700' } };
+    assert.deepEqual(matchProperties([resale], { budget: 1600000 }).map(row => row.id), ['resale']);
+    assert.deepEqual(matchProperties([resale], { budget: 1400000 }), []);
 });
 
 test('returns up to three unique, ordered matches and no unrelated alternatives', () => {

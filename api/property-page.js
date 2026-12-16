@@ -19,6 +19,7 @@ const SITE_NAME = 'كابيتال هوم';
 const PHONE = '+201555086599';
 const PHONE_DISPLAY = '015 5508 6599';
 const { getMainSheetText } = require('./_lib/sheetsource');
+const { priceBreakdown, formatEgp } = require('./_lib/cards');
 
 const ID_RE = /^[\w\-. \u0600-\u06FF]{1,60}$/;
 
@@ -198,9 +199,25 @@ function toAbsolute(origin, p) {
   return origin + (v.startsWith('/') ? v : '/' + v);
 }
 
+// نفس قاعدة الصفحة الرئيسية: الرقم الكبير إجمالي، والمطلوب للدخول تحته.
+// لو الشيت مفيهوش إجمالي، بنعرض نص السعر اللي كتبه المكتب مش رقم ناقص.
+function priceInfo(prop) {
+  return priceBreakdown({
+    price: prop.price,
+    priceText: prop.priceText,
+    title: prop.title,
+    meta: prop.meta,
+    bullets: prop.bullets,
+    paymentPlan: (prop.offer || prop.paid || prop.remaining || prop.installment)
+      ? { offer: prop.offer, paid: prop.paid, remaining: prop.remaining, value: prop.installment }
+      : null
+  });
+}
+
 function formatPrice(prop) {
+  const money = priceInfo(prop);
+  if (money.totalKnown) return formatEgp(money.total);
   if (prop.priceText) return prop.priceText;
-  if (prop.price > 0) return prop.price.toLocaleString('en-US') + ' جنيه';
   return 'تواصل لمعرفة السعر';
 }
 
@@ -335,6 +352,7 @@ h1{font-size:22px;line-height:1.45;margin:0 0 10px;font-weight:800}
 .price{font-size:26px;font-weight:800;color:var(--blue);margin:2px 0 6px}
 @media(max-width:860px){.price{font-size:23px}}
 .price small{font-size:12px;color:var(--muted);font-weight:600;display:block;margin-top:2px}
+.price small.entry{font-size:14px;color:#e4e4e7;font-weight:700}
 .badges{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .chip{font-size:12px;font-weight:700;padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);color:#d4d4d8}
 .badge{font-size:12px;font-weight:800;padding:6px 12px;border-radius:10px}
@@ -443,7 +461,13 @@ function renderPropertyPage(origin, prop, photos) {
   if (prop.finishing) chips.push('🧱 ' + prop.finishing);
   if (prop.locationCategory) chips.push('📍 ' + prop.locationCategory);
 
+  const money = priceInfo(prop);
+  const entryLine = money.entryKnown
+    ? `<small class="entry">المطلوب للدخول: ${esc(formatEgp(money.entry))}</small>`
+    : (money.totalKnown ? '' : `<small class="entry">الإجمالي النهائي بيتأكد مع المكتب</small>`);
   const planRows = [
+    ['الإجمالي', money.totalKnown ? formatEgp(money.total) : ''],
+    ['المطلوب للدخول', money.entryKnown ? formatEgp(money.entry) : ''],
     ['الأوفر', prop.offer],
     ['المدفوع', prop.paid],
     ['المتبقي', prop.remaining],
@@ -476,7 +500,7 @@ function renderPropertyPage(origin, prop, photos) {
       <div class="body">
         <div class="badges"><span class="badge ${st.cls}">${st.label}</span></div>
         <h1>${esc(prop.title)}</h1>
-        <div class="price">${esc(price)}${updated ? `<small>آخر تحديث للسعر: ${esc(updated)}</small>` : ''}</div>
+        <div class="price">${esc(price)}${entryLine}${updated ? `<small>آخر تحديث للسعر: ${esc(updated)}</small>` : ''}</div>
         <div class="badges">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>
         ${ctaHTML}
         <div class="note">كود الوحدة: ${esc(prop.id)} — التفاصيل والسعر بيتأكدوا معاك قبل أي معاينة.</div>
@@ -508,7 +532,7 @@ ${footerHTML()}`;
     offers: {
       '@type': 'Offer',
       priceCurrency: 'EGP',
-      price: prop.price || 0,
+      price: money.total || prop.price || 0,
       availability: prop.sold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
       url: canonical,
       seller: { '@type': 'RealEstateAgent', name: SITE_NAME, telephone: PHONE }

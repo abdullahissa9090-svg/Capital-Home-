@@ -34,25 +34,19 @@ function canRecommend(unit) {
         !unit.isReserved && !unit.isSold;
 }
 
-function hasUnclearTotal(unit) {
-    const plan = unit.paymentPlan;
-    const hasPlan = plan && Object.values(plan).some(value => String(value ?? '').trim());
-    const offerText = `${unit.priceText ?? ''} ${unit.title ?? ''} ${(unit.meta || []).join(' ')}`;
-    return hasPlan || /مدفوع|المطلوب للدخول|مقدم|أوفر|اوفر|تقسيط|أقساط|اقساط|استكمال|متبقي|متبقى|للقسط/.test(offerText) ||
-        (unit.bullets || []).some(line => /أقساط متبقية|الأقساط المستقبلية|استكمال (?:سداد|الأقساط)|الأوفر المطلوب|دفعة استلام|تم سداد|المتبقي على الشركة|نظام الأقساط/.test(line));
-}
-
+// الكتالوج بيوصل من الصفحة و`price` فيه الإجمالي المحسوب (المطلوب للدخول +
+// المتبقي)، وبيبقى صفر لو الشيت مفيهوش إجمالي. يعني الرقم هنا إجمالي فعلاً،
+// مش مقدم ولا مدفوع، فمفيش داعي نستبعد الوحدات اللي عندها خطة سداد.
 export function matchProperties(catalog, criteria) {
     const ids = new Set();
     return catalog.filter(canRecommend).map(unit => ({
         ...unit,
-        rooms: roomCount(unit),
-        unclearTotal: hasUnclearTotal(unit)
+        rooms: roomCount(unit)
     })).filter(unit => {
         if (criteria.location && unit.location !== criteria.location) return false;
         if (criteria.rooms && (criteria.rooms === '4+' ? !(unit.rooms >= 4) : unit.rooms !== criteria.rooms)) return false;
         if (criteria.area && !(unit.area >= criteria.area)) return false;
-        if (criteria.budget && (!(unit.price > 0) || unit.price > criteria.budget || unit.unclearTotal)) return false;
+        if (criteria.budget && (!(unit.price > 0) || unit.price > criteria.budget)) return false;
         if (ids.has(unit.id)) return false;
         ids.add(unit.id);
         return true;
@@ -161,7 +155,9 @@ export async function mountAssistant({ dialog, sheetReady, getCatalog, hasCatalo
                     const item = el('li', 'ch-match-card');
                     const main = el('div', 'ch-match-card-main');
                     const facts = [unit.location, unit.area ? `${egp.format(unit.area)} م²` : '', unit.rooms ? prettyAnswer('rooms', unit.rooms) : ''].filter(Boolean).join(' · ');
-                    const price = unit.unclearTotal ? 'السعر ونظام السداد في التفاصيل' : unit.price > 0 ? `${egp.format(unit.price)} ج.م` : 'تواصل لمعرفة السعر';
+                    const price = unit.price > 0
+                        ? `${egp.format(unit.price)} ج.م إجمالي` + (unit.entry > 0 && unit.entry < unit.price ? ` · المطلوب للدخول ${egp.format(unit.entry)} ج.م` : '')
+                        : 'الإجمالي في التفاصيل';
                     const link = el('a', 'ch-match-details', 'التفاصيل');
                     link.href = unit.url;
                     link.setAttribute('aria-label', `تفاصيل ${unit.title}`);

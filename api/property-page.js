@@ -19,6 +19,9 @@ const SITE_NAME = 'كابيتال هوم';
 const PHONE = '+201555086599';
 const PHONE_DISPLAY = '015 5508 6599';
 const { getMainSheetText } = require('./_lib/sheetsource');
+const { normalizeStatus, schemaAvailability } = require('./_lib/cards');
+const fs = require('fs');
+const path = require('path');
 
 const ID_RE = /^[\w\-. \u0600-\u06FF]{1,60}$/;
 
@@ -144,8 +147,10 @@ function rowToProperty(get) {
     meta: parseMetaList(get('meta')),
     bullets: parseBulletList(get('bullets')),
     contactText: get('customcontacttext'),
-    sold: statusRaw === 'sold' || statusRaw.includes('مباع'),
-    negotiating: statusRaw === 'negotiating' || statusRaw === 'negotiation' || statusRaw.includes('التفاوض'),
+    status: normalizeStatus(statusRaw),
+    sold: normalizeStatus(statusRaw) === 'sold',
+    reserved: normalizeStatus(statusRaw) === 'reserved',
+    negotiating: normalizeStatus(statusRaw) === 'negotiating',
     offer: get('offer'),
     paid: get('paid'),
     remaining: get('remaining'),
@@ -173,6 +178,18 @@ async function loadProperty(id, sheetText) {
   return { prop };
 }
 
+// الصورة اللي في الشيت ممكن تكون مش مرفوعة على السيرفر (اسم ملف من غير صورة).
+// بنتأكد إن الملف موجود قبل ما نحطه في الصفحة، وإلا بنعرض بلوك "الصور تتوفر
+// عند الطلب" بدل أيقونة صورة مكسورة.
+function localFileExists(p) {
+  const clean = String(p || '').trim();
+  if (!clean || !clean.startsWith('/')) return false;
+  try {
+    const rel = decodeURIComponent(clean).replace(/^\/+/, '');
+    return fs.existsSync(path.join(process.cwd(), rel));
+  } catch (e) { return false; }
+}
+
 async function loadPhotos(origin, prop) {
   const out = [];
   try {
@@ -180,12 +197,12 @@ async function loadPhotos(origin, prop) {
     const list = (gallery && gallery.galleries && gallery.galleries[prop.id]) || [];
     list.forEach((p) => {
       const abs = toAbsolute(origin, p);
-      if (abs) out.push(abs);
+      if (abs && (abs.startsWith('http') ? true : localFileExists(abs))) out.push(abs);
     });
   } catch (e) { /* الشيت فيه صورة احتياطية */ }
   if (!out.length) {
     const abs = toAbsolute(origin, prop.image);
-    if (abs) out.push(abs);
+    if (abs && (abs.startsWith('http') ? true : localFileExists(abs))) out.push(abs);
   }
   return out;
 }
@@ -296,10 +313,13 @@ function waLink(prop) {
   return 'https://wa.me/' + PHONE.replace('+', '') + '?text=' + encodeURIComponent(msg);
 }
 
+// نفس حالات الموقع: متاحة / تحت التفاوض / محجوزة / مباعة
 function statusInfo(prop) {
-  if (prop.sold) return { key: 'sold', label: 'تم البيع', cls: 'badge-sold' };
-  if (prop.negotiating) return { key: 'negotiating', label: 'تحت التفاوض', cls: 'badge-negotiating' };
-  return { key: 'available', label: 'متاحة', cls: 'badge-available' };
+  const key = normalizeStatus(prop.status || (prop.sold ? 'sold' : prop.negotiating ? 'negotiating' : ''));
+  if (key === 'sold') return { key, label: 'تم البيع', cls: 'badge-sold' };
+  if (key === 'reserved') return { key, label: 'محجوزة', cls: 'badge-reserved' };
+  if (key === 'negotiating') return { key, label: 'تحت التفاوض', cls: 'badge-negotiating' };
+  return { key, label: 'متاحة', cls: 'badge-available' };
 }
 
 const PAGE_CSS = `
@@ -340,6 +360,7 @@ h1{font-size:22px;line-height:1.45;margin:0 0 10px;font-weight:800}
 .badge{font-size:12px;font-weight:800;padding:6px 12px;border-radius:10px}
 .badge-available{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
 .badge-negotiating{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.badge-reserved{background:rgba(234,179,8,.16);color:#facc15;border:1px solid rgba(234,179,8,.35)}
 .badge-sold{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.35)}
 .cta{display:flex;flex-direction:column;gap:10px;margin-top:16px}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:15px;padding:15px 18px;border-radius:14px;border:1px solid transparent;text-align:center}
@@ -380,6 +401,8 @@ function pageShell({ title, description, canonical, image, robots, jsonLd, body,
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:site_name" content="${esc(SITE_NAME)}">
 <meta property="og:locale" content="ar_EG">
+<script src="/analytics.config.js"></script>
+<script src="/ch-analytics.js" defer></script>
 ${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:image" content="${esc(image)}">\n` : ''}<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
@@ -462,10 +485,15 @@ function renderPropertyPage(origin, prop, photos) {
     <a class="btn btn-gold" href="/">شوف وحدات متاحة تانية</a>
     <a class="btn btn-call" href="tel:${PHONE}">📞 اسأل عن وحدة مشابهة</a>
   </div>`
-    : `<div class="cta">
+    : (prop.reserved
+      ? `<div class="cta">
+    <a class="btn btn-wa" href="${esc(wa)}" rel="noopener">💬 الوحدة محجوزة — اسأل عن وحدة مشابهة</a>
+    <a class="btn btn-call" href="tel:${PHONE}">📞 اتصال مباشر بالمكتب</a>
+  </div>`
+      : `<div class="cta">
     <a class="btn btn-wa" href="${esc(wa)}" rel="noopener">💬 اسأل عن الوحدة على واتساب</a>
     <a class="btn btn-call" href="tel:${PHONE}">📞 اتصال مباشر بالمكتب</a>
-  </div>`;
+  </div>`);
 
   const body = `${headerHTML()}
 <div class="crumbs"><a href="/">الرئيسية</a> › <a href="/area/${prop.area === 'المنيا الجديدة' ? 'new-minya' : 'minya'}">عقارات ${esc(prop.area || 'المنيا')}</a> › <span>${esc(prop.title)}</span></div>
@@ -509,7 +537,7 @@ ${footerHTML()}`;
       '@type': 'Offer',
       priceCurrency: 'EGP',
       price: prop.price || 0,
-      availability: prop.sold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+      availability: schemaAvailability(prop.status || (prop.sold ? 'sold' : prop.reserved ? 'reserved' : '')),
       url: canonical,
       seller: { '@type': 'RealEstateAgent', name: SITE_NAME, telephone: PHONE }
     },

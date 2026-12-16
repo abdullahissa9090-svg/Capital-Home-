@@ -8,6 +8,7 @@ const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
 const BASE_URL = 'https://www.capitalhome-eg.com';
 const { getMainSheetText, originFromRequest } = require('./_lib/sheetsource');
+const { normalizeStatus } = require('./_lib/cards');
 
 const PAYMENT_PLAN_KEYWORDS = [
   ['offer', 'الأوفر'],
@@ -88,8 +89,8 @@ async function fetchPropertyIds(sheetText) {
         const title = getCell(r && r.c, colIndexMap, 'title');
         const category = getCell(r && r.c, colIndexMap, 'category');
         if (!id || !title || !category) return false;
-        const status = getCell(r && r.c, colIndexMap, 'status').toLowerCase();
-        return !(status === 'sold' || status.includes('مباع'));
+        // المباعة بس اللي بتتشال من الخريطة. المحجوزة صفحتها شغالة وعليها شارة.
+        return normalizeStatus(getCell(r && r.c, colIndexMap, 'status')) !== 'sold';
       })
       .map((r) => getCell(r && r.c, colIndexMap, 'id'))
       .filter(Boolean);
@@ -167,6 +168,14 @@ function buildSitemapXml(ids, projects) {
     <priority>0.7</priority>
   </url>`).join('\n');
 
+  // صفحات ثابتة (من نحن + سياسة الخصوصية)
+  const pageEntries = ['about', 'privacy'].map((slug) => `  <url>
+    <loc>${BASE_URL}/${slug}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>`).join('\n');
+
   const propertyEntries = ids.map((id) => `  <url>
     <loc>${BASE_URL}/property/${escapeXml(encodeURIComponent(id))}</loc>
     <lastmod>${today}</lastmod>
@@ -177,6 +186,7 @@ function buildSitemapXml(ids, projects) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${staticEntry}
+${pageEntries}
 ${areaEntries}
 ${projectEntries}
 ${propertyEntries}

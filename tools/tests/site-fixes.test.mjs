@@ -156,3 +156,16 @@ test('api/lead بيقول saved:false لو التخزين فشل، من غير �
   assert.equal(res.status, 200);
   assert.equal(res.body.saved, false);
 });
+
+test('loadPhotos: صورة مش موجودة على السيرفر مبتتحطش في الصفحة', async () => {
+  // origin مش شغال، فمفيش photo-gallery.json وبنرجع لصورة الشيت
+  const missing = await propertyPage.loadPhotos('http://127.0.0.1:9', { id: 'a5', image: 'images/a5.webp' });
+  assert.deepEqual(missing, []);
+  assert.equal(propertyPage.localFileExists('images/a5.webp'), false);
+  assert.equal(propertyPage.localFileExists('https://cdn.example.com/x.webp'), true);
+
+  // صورة موجودة فعلاً في الريبو بترجع
+  const real = await propertyPage.loadPhotos('http://127.0.0.1:9', { id: 'A52', image: 'property-photos/A52/mvz2pk61-1.webp' });
+  assert.equal(real.length, 1);
+  assert.match(real[0], /property-photos\/A52\/mvz2pk61-1\.webp$/);
+});

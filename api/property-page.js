@@ -183,7 +183,9 @@ async function loadProperty(id, sheetText) {
 // عند الطلب" بدل أيقونة صورة مكسورة.
 function localFileExists(p) {
   const clean = String(p || '').trim();
-  if (!clean || !clean.startsWith('/')) return false;
+  if (!clean) return false;
+  // رابط كامل (صورة مرفوعة على النت) بنسيبه زي ما هو
+  if (/^https?:\/\//i.test(clean) || clean.startsWith('//')) return true;
   try {
     const rel = decodeURIComponent(clean).replace(/^\/+/, '');
     return fs.existsSync(path.join(process.cwd(), rel));
@@ -196,13 +198,15 @@ async function loadPhotos(origin, prop) {
     const gallery = JSON.parse(await fetchText(origin + '/photo-gallery.json', 4000));
     const list = (gallery && gallery.galleries && gallery.galleries[prop.id]) || [];
     list.forEach((p) => {
+      // بنتأكد من المسار الأصلي قبل ما نحوّله لرابط كامل
+      if (!localFileExists(p)) return;
       const abs = toAbsolute(origin, p);
-      if (abs && (abs.startsWith('http') ? true : localFileExists(abs))) out.push(abs);
+      if (abs) out.push(abs);
     });
   } catch (e) { /* الشيت فيه صورة احتياطية */ }
-  if (!out.length) {
+  if (!out.length && localFileExists(prop.image)) {
     const abs = toAbsolute(origin, prop.image);
-    if (abs && (abs.startsWith('http') ? true : localFileExists(abs))) out.push(abs);
+    if (abs) out.push(abs);
   }
   return out;
 }
@@ -670,4 +674,4 @@ module.exports = async (req, res) => {
 };
 
 // للاختبار فقط
-module.exports._internals = { rowToProperty, buildDescription, buildSeoTitle, buildSeoHead, sizeOf, roomsOf, renderPropertyPage, render404, formatPrice, waLink };
+module.exports._internals = { rowToProperty, buildDescription, buildSeoTitle, buildSeoHead, sizeOf, roomsOf, renderPropertyPage, render404, formatPrice, waLink, loadPhotos, localFileExists };

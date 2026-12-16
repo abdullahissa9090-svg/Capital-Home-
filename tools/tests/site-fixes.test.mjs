@@ -157,15 +157,26 @@ test('api/lead بيقول saved:false لو التخزين فشل، من غير �
   assert.equal(res.body.saved, false);
 });
 
-test('loadPhotos: صورة مش موجودة على السيرفر مبتتحطش في الصفحة', async () => {
-  // origin مش شغال، فمفيش photo-gallery.json وبنرجع لصورة الشيت
-  const missing = await propertyPage.loadPhotos('http://127.0.0.1:9', { id: 'a5', image: 'images/a5.webp' });
-  assert.deepEqual(missing, []);
-  assert.equal(propertyPage.localFileExists('images/a5.webp'), false);
-  assert.equal(propertyPage.localFileExists('https://cdn.example.com/x.webp'), true);
+test('loadPhotos: صورة مش موجودة على السيرفر مبتتحطش، والمرفوعة بتفضل', async () => {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => {
+    if (req.url === '/property-photos/A52/ok.webp' || req.url === '/photo-gallery.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(req.url === '/photo-gallery.json' ? '{"galleries":{}}' : '');
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const missing = await propertyPage.loadPhotos(origin, { id: 'a5', image: 'images/a5.webp' });
+    assert.deepEqual(missing, []);
 
-  // صورة موجودة فعلاً في الريبو بترجع
-  const real = await propertyPage.loadPhotos('http://127.0.0.1:9', { id: 'A52', image: 'property-photos/A52/mvz2pk61-1.webp' });
-  assert.equal(real.length, 1);
-  assert.match(real[0], /property-photos\/A52\/mvz2pk61-1\.webp$/);
+    const real = await propertyPage.loadPhotos(origin, { id: 'A52', image: 'property-photos/A52/ok.webp' });
+    assert.equal(real.length, 1);
+    assert.match(real[0], /property-photos\/A52\/ok\.webp$/);
+  } finally {
+    server.close();
+  }
 });

@@ -178,18 +178,21 @@ async function loadProperty(id, sheetText) {
   return { prop };
 }
 
-// الصورة اللي في الشيت ممكن تكون مش مرفوعة على السيرفر (اسم ملف من غير صورة).
-// بنتأكد إن الملف موجود قبل ما نحطه في الصفحة، وإلا بنعرض بلوك "الصور تتوفر
-// عند الطلب" بدل أيقونة صورة مكسورة.
-function localFileExists(p) {
-  const clean = String(p || '').trim();
-  if (!clean) return false;
-  // رابط كامل (صورة مرفوعة على النت) بنسيبه زي ما هو
-  if (/^https?:\/\//i.test(clean) || clean.startsWith('//')) return true;
+// الصورة اللي في الشيت ممكن تكون اسم ملف مش مرفوع (أو مسار مش موجود).
+// ملفات الموقع الثابتة مش جوه دالة السيرفر على فيرسل، فبنحوّل المسار لرابط
+// كامل ونسأل السيرفر نفسه (HEAD) قبل ما نحط الصورة. لو مش موجودة بنعرض بلوك
+// "الصور تتوفر عند الطلب" بدل أيقونة صورة مكسورة.
+async function urlExists(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    const rel = decodeURIComponent(clean).replace(/^\/+/, '');
-    return fs.existsSync(path.join(process.cwd(), rel));
-  } catch (e) { return false; }
+    const res = await fetch(url, { method: 'HEAD', signal: controller.signal });
+    return res.ok;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function loadPhotos(origin, prop) {
@@ -197,16 +200,15 @@ async function loadPhotos(origin, prop) {
   try {
     const gallery = JSON.parse(await fetchText(origin + '/photo-gallery.json', 4000));
     const list = (gallery && gallery.galleries && gallery.galleries[prop.id]) || [];
+    // صور لوحة الإدارة مرفوعة فعلاً، فبناخدها زي ما هي
     list.forEach((p) => {
-      // بنتأكد من المسار الأصلي قبل ما نحوّله لرابط كامل
-      if (!localFileExists(p)) return;
       const abs = toAbsolute(origin, p);
       if (abs) out.push(abs);
     });
   } catch (e) { /* الشيت فيه صورة احتياطية */ }
-  if (!out.length && localFileExists(prop.image)) {
+  if (!out.length) {
     const abs = toAbsolute(origin, prop.image);
-    if (abs) out.push(abs);
+    if (abs && await urlExists(abs)) out.push(abs);
   }
   return out;
 }
@@ -457,11 +459,11 @@ function renderPropertyPage(origin, prop, photos) {
   const updated = prop.priceUpdated ? formatDate(prop.priceUpdated) : '';
 
   const thumbs = photos.slice(1, 5).map((src, i) =>
-    `<img src="${esc(src)}" alt="${esc(prop.title)} - صورة ${i + 2}" loading="lazy" width="200" height="150">`
+    `<img src="${esc(src)}" alt="${esc(prop.title)} - صورة ${i + 2}" loading="lazy" width="200" height="150" onerror="this.remove()">`
   ).join('');
 
   const galleryHTML = mainImage
-    ? `<div class="gallery"><img class="gallery-main" src="${esc(mainImage)}" alt="${esc(prop.title)}" loading="eager" fetchpriority="high" width="800" height="600">${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}</div>`
+    ? `<div class="gallery"><img class="gallery-main" src="${esc(mainImage)}" alt="${esc(prop.title)}" loading="eager" fetchpriority="high" width="800" height="600" onerror="this.style.visibility='hidden'">${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}</div>`
     : `<div class="no-photo">صور الوحدة تتوفر عند الطلب على واتساب<small>كود الوحدة: ${esc(prop.id)}</small></div>`;
 
   const chips = [];
@@ -674,4 +676,4 @@ module.exports = async (req, res) => {
 };
 
 // للاختبار فقط
-module.exports._internals = { rowToProperty, buildDescription, buildSeoTitle, buildSeoHead, sizeOf, roomsOf, renderPropertyPage, render404, formatPrice, waLink, loadPhotos, localFileExists };
+module.exports._internals = { rowToProperty, buildDescription, buildSeoTitle, buildSeoHead, sizeOf, roomsOf, renderPropertyPage, render404, formatPrice, waLink, loadPhotos, urlExists };

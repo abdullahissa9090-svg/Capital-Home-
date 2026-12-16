@@ -18,6 +18,7 @@ const SHEET_GID = '0';
 const SHEET_GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
 const BASE_URL = 'https://www.capitalhome-eg.com';
 const { getMainSheetText } = require('./_lib/sheetsource');
+const { priceBreakdown, formatEgp } = require('./_lib/cards');
 const SITE_NAME = 'كابيتال هوم';
 
 // نفس منطق normalizeLocationCategory اللي في index.html بالظبط:
@@ -122,13 +123,27 @@ async function fetchAreaProperties(area, sheetText) {
       title,
       price: get(r, 'price'),
       priceText: get(r, 'pricetext'),
+      offer: get(r, 'offer'),
+      paid: get(r, 'paid'),
+      remaining: get(r, 'remaining'),
+      installment: get(r, 'value'),
       sold: status === 'sold' || status.includes('مباع')
     });
   }
   return out;
 }
 
+// نفس قاعدة الموقع: الإجمالي المحسوب، وإلا نص السعر اللي في الشيت
 function formatPrice(p) {
+  const money = priceBreakdown({
+    price: p.price,
+    priceText: p.priceText,
+    title: p.title,
+    paymentPlan: (p.offer || p.paid || p.remaining || p.installment)
+      ? { offer: p.offer, paid: p.paid, remaining: p.remaining, value: p.installment }
+      : null
+  });
+  if (money.totalKnown) return formatEgp(money.total);
   if (p.priceText) return p.priceText;
   const n = Number(String(p.price).replace(/[^\d.]/g, ''));
   if (n > 0) return n.toLocaleString('en-US') + ' جنيه';

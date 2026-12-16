@@ -177,6 +177,9 @@ function rowToProperty(cells, colIndexMap, now) {
     title: String(title).trim(),
     price: parsePrice(getCell(cells, colIndexMap, 'price')),
     priceText: String(getCell(cells, colIndexMap, 'pricetext') || '').trim(),
+    // أعمدة اختيارية: لو موجودة في الشيت بتلغي الحساب التلقائي للسعر
+    totalPrice: parsePrice(getCell(cells, colIndexMap, 'total')),
+    entryPrice: parsePrice(getCell(cells, colIndexMap, 'entry')),
     priceUpdatedAt: parseSheetDate(getCell(cells, colIndexMap, 'priceupdated')),
     locationCategory: String(getCell(cells, colIndexMap, 'locationcategory') || '').trim(),
     finishing: fixFinishingText(String(getCell(cells, colIndexMap, 'finishing') || '').trim()),
@@ -279,12 +282,85 @@ function getAreaValue(prop) {
 }
 function formatAreaNumber(n) { return String(Math.round(n * 10) / 10); }
 
+// ===== السعر: المطلوب للدخول مقابل الإجمالي =====
+// عمود "السعر رقم" في الشيت مش دايماً إجمالي سعر الوحدة: في وحدات الريسيل
+// والتنازل الرقم اللي فيه هو المدفوع أو المطلوب للدخول، والمتبقي في عمود
+// "المتبقي". عشان كده بنحسب الرقمين بقاعدة واحدة في كل الموقع:
+//   المطلوب للدخول = المدفوع + الأوفر
+//   الإجمالي       = المطلوب للدخول + المتبقي
+// ولو الأرقام دي مش موجودة في الشيت، مش بنخترع إجمالي: بنعرض نص السعر اللي
+// كتبه صاحب المكتب ونقول إن الإجمالي في التفاصيل. ولو اتضاف عمود
+// "الإجمالي (total)" أو "المطلوب للدخول (entry)" في الشيت، الكود بيستخدمه
+// على طول ويلغي الحساب.
+const PRICE_NEAR_RATIO = 0.01;
+const PLAN_HINT_RE = /مدفوع|المطلوب للدخول|مقدم|أوفر|اوفر|تقسيط|أقساط|اقساط|متبقي|متبقى|شامل|استكمال/;
+
+function formatEgp(n) {
+    return Number(n).toLocaleString('en-US') + ' جنيه';
+}
+
+// هل الشيت بيقول إن الرقم ده مش إجمالي؟ (خطة سداد، أو كلام عن المدفوع/الأوفر)
+function hasPlanHint(prop) {
+    if (prop && prop.paymentPlan) return true;
+    // بنبص على سطر السعر والعنوان بس: التفاصيل الكاملة بتحكي عن خطط سداد
+    // لوحدات سعرها إجمالي، فمينفعش نستدل بيها على إن الرقم مش إجمالي.
+    const texts = [prop && prop.priceText, prop && prop.title, ...((prop && prop.meta) || [])];
+    return texts.some(t => PLAN_HINT_RE.test(String(t || '')));
+}
+
+function priceBreakdown(prop) {
+    const plan = (prop && prop.paymentPlan) || {};
+    const price = parsePrice(prop && prop.price);
+    const paid = parsePrice(plan.paid);
+    const remaining = parsePrice(plan.remaining);
+    const offer = parsePrice(plan.offer);
+    const explicitTotal = parsePrice(prop && prop.totalPrice);
+    const explicitEntry = parsePrice(prop && prop.entryPrice);
+
+    let entry = 0;
+    if (explicitEntry > 0) entry = explicitEntry;
+    else if (paid > 0) entry = paid + offer;
+
+    let total = 0;
+    if (explicitTotal > 0) total = explicitTotal;
+    else if (entry > 0 && remaining > 0) total = entry + remaining;
+    else if (entry === 0 && price > 0 && !hasPlanHint(prop)) total = price;
+
+    // فروق التقريب في الشيت (زي ألف جنيه في ٣ مليون) مش سبب نغيّر رقم صاحب المكتب
+    if (total > 0 && price > 0 && Math.abs(price - total) <= total * PRICE_NEAR_RATIO) total = price;
+
+    return {
+        price, paid, remaining, offer, entry, total,
+        totalKnown: total > 0,
+        entryKnown: entry > 0 && (!total || entry < total)
+    };
+}
+
+// اللي بيتعرض على الكارت: الرقم الكبير + سطر صغير تحته بيقول هو إيه.
+function priceDisplay(prop) {
+    const b = priceBreakdown(prop);
+    if (b.totalKnown) {
+        return {
+            main: formatEgp(b.total),
+            sub: b.entryKnown ? 'المطلوب للدخول: ' + formatEgp(b.entry) : '',
+            big: true, total: b.total, entry: b.entry, known: true
+        };
+    }
+    return {
+        main: 'الإجمالي في التفاصيل',
+        sub: String((prop && prop.priceText) || '').trim() || 'تواصل لمعرفة السعر',
+        big: false, total: 0, entry: 0, known: false
+    };
+}
+
+// رقم الترتيب والفلترة: الإجمالي لو معروف، وإلا مايتقارنش (آخر القايمة)
+function sortableTotal(prop) {
+    const b = priceBreakdown(prop);
+    return b.totalKnown ? b.total : Infinity;
+}
+
 function cardPriceLabel(prop) {
-  const numeric = Number(String(prop && prop.price).replace(/[^\d.]/g, ''));
-  if (numeric > 0) return numeric.toLocaleString('en-US') + ' جنيه';
-  const text = String((prop && prop.priceText) || '').trim();
-  if (text) return text;
-  return 'تواصل لمعرفة السعر';
+    return priceDisplay(prop).main;
 }
 
 function buildPropertyPath(id) {
@@ -361,6 +437,11 @@ function buildCardParts(prop, options) {
   const legacyImageHTML = `<img src="${currentImage}" onerror="if(this.dataset.fb){this.remove()}else{this.dataset.fb='1';this.src='${fallbackImage}'}" loading="lazy" decoding="async" alt="${prop.title}" width="400" height="300" class="w-full aspect-[4/3] object-cover rounded-2xl mb-4 bg-zinc-800" />`;
   const imageHTML = galleryUrls.length ? buildPhotoGalleryHTML(galleryUrls, prop.title, index === 0) : legacyImageHTML;
 
+  const price = priceDisplay(prop);
+  const priceSubLine = price.sub
+    ? `<div class="mt-1 text-xs font-semibold ${price.known ? 'text-zinc-300' : 'text-zinc-400'}">${price.sub}</div>`
+    : '';
+
   const priceUpdatedLine = (!isSold && prop.priceUpdatedText)
     ? `<div class="flex items-center gap-1 mt-1.5 text-xs font-semibold text-zinc-400"><span aria-hidden="true">🕒</span><span>${prop.priceUpdatedLabel}: ${prop.priceUpdatedText}</span></div>`
     : '';
@@ -376,13 +457,14 @@ function buildCardParts(prop, options) {
                         
                         <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
                             <meta itemprop="priceCurrency" content="EGP" />
-                            <meta itemprop="price" content="${prop.price}" />
+                            <meta itemprop="price" content="${price.total || prop.price || 0}" />
                             <meta itemprop="availability" content="${isSold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock'}" />
                             <div class="mb-4">
                                 <div class="flex items-center gap-2">
-                                    <div class="text-2xl font-extrabold text-priceBlue tracking-tight">${cardPriceLabel(prop)}</div>
+                                    <div class="${price.big ? 'text-2xl' : 'text-base'} font-extrabold text-priceBlue tracking-tight">${price.main}</div>
                                     ${prop.isSpecialOffer ? '<span class="bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-bold px-2 py-1 rounded-lg">🔥 عرض خاص</span>' : ''}
                                 </div>
+                                ${priceSubLine}
                                 ${priceUpdatedLine}
                             </div>
                         </div>
@@ -480,7 +562,10 @@ function defaultHomeSelection(props, limit) {
     const bSold = b.status === 'sold';
     if (aSold && !bSold) return 1;
     if (!aSold && bSold) return -1;
-    return Number(a.price) - Number(b.price);
+    const ta = sortableTotal(a);
+    const tb = sortableTotal(b);
+    if (ta === tb) return 0;
+    return ta - tb;
   });
   return items.slice(0, max);
 }
@@ -529,6 +614,10 @@ module.exports = {
   SSR_START,
   SSR_END,
   cardPriceLabel,
+  priceDisplay,
+  priceBreakdown,
+  sortableTotal,
+  formatEgp,
   extractArea,
   extractFloor,
   formatSheetDateAr,

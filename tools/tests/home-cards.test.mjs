@@ -87,6 +87,65 @@ test('الكارت فيه نفس محتوى كارت الموقع (عنوان، 
   assert.match(html, /تم البيع/); // شارة الوحدة المباعة
 });
 
+// ===== السعر: المطلوب للدخول مقابل الإجمالي =====
+// الشيت بيكتب في عمود السعر أحيانًا المدفوع/المطلوب للدخول مش الإجمالي.
+// القاعدة: المطلوب للدخول = المدفوع + الأوفر، والإجمالي = المطلوب للدخول + المتبقي.
+const PRICE_FIXTURE = gviz([
+  ['P1', 'شقة', 'شقة ريسيل 148م', 438300, '438,300 جنيه', 'المنيا', '', '', '148م', 'سعر الشقة في العقد: 1,406,000 جنيه', '', '', 120000, 438300, 967700, '69,150', '', ''],
+  ['P2', 'شقة', 'شقة كاش', 2000000, '2,000,000 جنيه', 'المنيا', '', '', '120م', '', '', '', '', '', '', '', '', ''],
+  ['P3', 'شقة', 'وحدة مدفوع بس', 956163, 'مدفوع 956,163 جنيه + مطلوب أوفر 200,000 جنيه', 'المنيا', '', '', '159م', '', '', '', '', '', '', '', '', ''],
+  ['P4', 'شقة', 'شقة بأوفر وسعر إجمالي', 3045000, '3,045,000 جنيه – أوفر 550,000 جنيه', 'المنيا', '', '', '145م', '', '', '', 550000, 1002000, 2042000, '', '', '']
+]);
+
+test('الإجمالي والمطلوب للدخول بيتحسبوا من خطة السداد مش من رقم الشيت الخام', () => {
+  const byId = Object.fromEntries(cards.parseProperties(PRICE_FIXTURE).map((p) => [p.id, p]));
+  const p1 = cards.priceBreakdown(byId.P1);
+  assert.equal(p1.entry, 558300);   // 438,300 مدفوع + 120,000 أوفر
+  assert.equal(p1.total, 1526000);  // + 967,700 متبقي
+  assert.equal(p1.totalKnown, true);
+
+  const p2 = cards.priceBreakdown(byId.P2);
+  assert.equal(p2.total, 2000000);  // سعر عادي من غير خطة سداد
+  assert.equal(p2.entry, 0);
+
+  const p4 = cards.priceBreakdown(byId.P4);
+  assert.equal(p4.entry, 1552000);  // 1,002,000 + 550,000
+  assert.equal(p4.total, 3594000);  // + 2,042,000
+});
+
+test('لو الشيت مفيهوش إجمالي، مبنخترعش رقم: بنقول الإجمالي في التفاصيل ونعرض نص السعر', () => {
+  const byId = Object.fromEntries(cards.parseProperties(PRICE_FIXTURE).map((p) => [p.id, p]));
+  const p3 = cards.priceBreakdown(byId.P3);
+  assert.equal(p3.totalKnown, false);
+  const shown = cards.priceDisplay(byId.P3);
+  assert.equal(shown.main, 'الإجمالي في التفاصيل');
+  assert.equal(shown.sub, 'مدفوع 956,163 جنيه + مطلوب أوفر 200,000 جنيه');
+});
+
+test('الكارت بيعرض الإجمالي كبير والمطلوب للدخول سطر صغير تحته', () => {
+  const props = cards.parseProperties(PRICE_FIXTURE);
+  const html = cards.renderHomeCardsHTML(props, { limit: 12 });
+  assert.match(html, /text-2xl font-extrabold text-priceBlue tracking-tight">1,526,000 جنيه</);
+  assert.match(html, /المطلوب للدخول: 558,300 جنيه/);
+  assert.match(html, /الإجمالي في التفاصيل/);
+});
+
+test('الترتيب على الإجمالي، والوحدة اللي إجماليها مش معروف بتيجي بعدهم', () => {
+  const props = cards.parseProperties(PRICE_FIXTURE);
+  const picked = cards.defaultHomeSelection(props, 12).map((p) => p.id);
+  // P1 إجماليه 1,526,000، P2 2,000,000، P4 3,594,000، وP3 مالوش إجمالي
+  assert.deepEqual(picked, ['P1', 'P2', 'P4', 'P3']);
+});
+
+test('index.html فيه نفس قواعد السعر اللي في السيرفر', () => {
+  assert.match(INDEX_HTML, /function priceBreakdown\(prop\)/);
+  assert.match(INDEX_HTML, /const PRICE_NEAR_RATIO/);
+  assert.match(INDEX_HTML, /المطلوب للدخول: /);
+  // فلتر السعر والترتيب على الإجمالي
+  assert.match(INDEX_HTML, /const total = priceBreakdown\(item\)\.total;/);
+  assert.match(INDEX_HTML, /const ta = sortableTotal\(a\);/);
+});
+
 test('الكروت بتتحقن جوه شبكة العقارات ومعاها عددها في data-ssr-cards', () => {
   const html = '<div id="propertiesWrapper" class="properties-grid"></div>';
   const out = cards.injectCardsIntoHtml(html, '<article data-id="1">أ</article><article data-id="2">ب</article>');

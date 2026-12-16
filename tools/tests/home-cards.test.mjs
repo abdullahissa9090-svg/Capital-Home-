@@ -101,16 +101,25 @@ test('الإجمالي والمطلوب للدخول بيتحسبوا من خط�
   const byId = Object.fromEntries(cards.parseProperties(PRICE_FIXTURE).map((p) => [p.id, p]));
   const p1 = cards.priceBreakdown(byId.P1);
   assert.equal(p1.entry, 558300);   // 438,300 مدفوع + 120,000 أوفر
-  assert.equal(p1.total, 1526000);  // + 967,700 متبقي
+  assert.equal(p1.total, 1406000);  // 438,300 + 967,700 (سعر التعاقد بدون أوفر)
   assert.equal(p1.totalKnown, true);
 
   const p2 = cards.priceBreakdown(byId.P2);
   assert.equal(p2.total, 2000000);  // سعر عادي من غير خطة سداد
   assert.equal(p2.entry, 0);
 
+  // الشيت بيقول 3,045,000 سعر التعاقد، فده الإجمالي زي ما هو (من غير الأوفر)
   const p4 = cards.priceBreakdown(byId.P4);
   assert.equal(p4.entry, 1552000);  // 1,002,000 + 550,000
-  assert.equal(p4.total, 3594000);  // + 2,042,000
+  assert.equal(p4.total, 3045000);
+
+  // وحدة رقمها في الشيت = المدفوع + الأوفر (مش المدفوع بس): الرقم ده هو المطلوب للدخول
+  const p5 = cards.parseProperties(gviz([
+    ['P5', 'شقة', 'إعادة بيع', 2901005, '2,901,005 جنيه شامل الأوفر', 'المنيا', '', '', '', '', '', '', 200000, 2701005, 5186520, '', '', '']
+  ]))[0];
+  const b5 = cards.priceBreakdown(p5);
+  assert.equal(b5.entry, 2901005);
+  assert.equal(b5.total, 7887525);  // 2,701,005 مدفوع + 5,186,520 متبقي
 });
 
 test('لو الشيت مفيهوش إجمالي، مبنخترعش رقم: بنقول الإجمالي في التفاصيل ونعرض نص السعر', () => {
@@ -125,7 +134,7 @@ test('لو الشيت مفيهوش إجمالي، مبنخترعش رقم: بن�
 test('الكارت بيعرض الإجمالي كبير والمطلوب للدخول سطر صغير تحته', () => {
   const props = cards.parseProperties(PRICE_FIXTURE);
   const html = cards.renderHomeCardsHTML(props, { limit: 12 });
-  assert.match(html, /text-2xl font-extrabold text-priceBlue tracking-tight">1,526,000 جنيه</);
+  assert.match(html, /text-2xl font-extrabold text-priceBlue tracking-tight">1,406,000 جنيه</);
   assert.match(html, /المطلوب للدخول: 558,300 جنيه/);
   assert.match(html, /الإجمالي في التفاصيل/);
 });
@@ -133,7 +142,7 @@ test('الكارت بيعرض الإجمالي كبير والمطلوب للد�
 test('الترتيب على الإجمالي، والوحدة اللي إجماليها مش معروف بتيجي بعدهم', () => {
   const props = cards.parseProperties(PRICE_FIXTURE);
   const picked = cards.defaultHomeSelection(props, 12).map((p) => p.id);
-  // P1 إجماليه 1,526,000، P2 2,000,000، P4 3,594,000، وP3 مالوش إجمالي
+  // P1 إجماليه 1,406,000، P2 2,000,000، P4 3,045,000، وP3 مالوش إجمالي
   assert.deepEqual(picked, ['P1', 'P2', 'P4', 'P3']);
 });
 

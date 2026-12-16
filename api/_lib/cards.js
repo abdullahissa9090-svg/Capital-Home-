@@ -293,6 +293,7 @@ function formatAreaNumber(n) { return String(Math.round(n * 10) / 10); }
 // "الإجمالي (total)" أو "المطلوب للدخول (entry)" في الشيت، الكود بيستخدمه
 // على طول ويلغي الحساب.
 const PRICE_NEAR_RATIO = 0.01;
+function near(a, b) { return b > 0 && Math.abs(a - b) <= b * PRICE_NEAR_RATIO; }
 const PLAN_HINT_RE = /مدفوع|المطلوب للدخول|مقدم|أوفر|اوفر|تقسيط|أقساط|اقساط|متبقي|متبقى|شامل|استكمال/;
 
 function formatEgp(n) {
@@ -317,14 +318,22 @@ function priceBreakdown(prop) {
     const explicitTotal = parsePrice(prop && prop.totalPrice);
     const explicitEntry = parsePrice(prop && prop.entryPrice);
 
+    // المطلوب للدخول: اللي بيتدفع للمالك دلوقتي. لو رقم الشيت = المدفوع بالظبط،
+    // يبقى الأوفر لسه بره الرقم؛ ولو الرقم = المدفوع + الأوفر، يبقى هو نفسه.
     let entry = 0;
     if (explicitEntry > 0) entry = explicitEntry;
+    else if (paid > 0 && price > 0 && near(price, paid)) entry = paid + offer;
+    else if (paid > 0 && price > 0 && offer > 0 && near(price, paid + offer)) entry = price;
     else if (paid > 0) entry = paid + offer;
 
+    // الإجمالي = المدفوع + المتبقي (سعر الوحدة بدون الأوفر). ولو رقم الشيت
+    // أصلاً أكبر من أو يساوي المجموع ده، يبقى هو الإجمالي زي ما هو.
+    const paidPlusRemaining = (paid > 0 && remaining > 0) ? paid + remaining : 0;
     let total = 0;
     if (explicitTotal > 0) total = explicitTotal;
-    else if (entry > 0 && remaining > 0) total = entry + remaining;
-    else if (entry === 0 && price > 0 && !hasPlanHint(prop)) total = price;
+    else if (paidPlusRemaining > 0 && price > 0 && price >= paidPlusRemaining * (1 - PRICE_NEAR_RATIO)) total = price;
+    else if (paidPlusRemaining > 0) total = paidPlusRemaining;
+    else if (price > 0 && !hasPlanHint(prop)) total = price;
 
     // فروق التقريب في الشيت (زي ألف جنيه في ٣ مليون) مش سبب نغيّر رقم صاحب المكتب
     if (total > 0 && price > 0 && Math.abs(price - total) <= total * PRICE_NEAR_RATIO) total = price;

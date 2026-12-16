@@ -2364,7 +2364,7 @@
                     // فلتر السعر على الإجمالي. الوحدة اللي إجماليها مش معروف في
                     // الشيت (مقدم/مدفوع بس) مينفعش تدخل مقارنة سعرية.
                     const total = priceBreakdown(item).total;
-                    if (!(total > 0)) { excludedNoPrice++; return false; }
+                    if (!(total > 0)) { if (item.status !== 'sold') excludedNoPrice++; return false; }
                     if (priceMinFilter !== null && total < priceMinFilter) return false;
                     if (priceMaxFilter !== null && total > priceMaxFilter) return false;
                 }
@@ -2505,7 +2505,9 @@ function formatEgp(n) {
 // هل الشيت بيقول إن الرقم ده مش إجمالي؟ (خطة سداد، أو كلام عن المدفوع/الأوفر)
 function hasPlanHint(prop) {
     if (prop && prop.paymentPlan) return true;
-    const texts = [prop && prop.priceText, prop && prop.title, ...((prop && prop.meta) || []), ...((prop && prop.bullets) || [])];
+    // بنبص على سطر السعر والعنوان بس: التفاصيل الكاملة بتحكي عن خطط سداد
+    // لوحدات سعرها إجمالي، فمينفعش نستدل بيها على إن الرقم مش إجمالي.
+    const texts = [prop && prop.priceText, prop && prop.title, ...((prop && prop.meta) || [])];
     return texts.some(t => PLAN_HINT_RE.test(String(t || '')));
 }
 

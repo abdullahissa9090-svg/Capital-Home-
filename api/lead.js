@@ -81,12 +81,14 @@ module.exports = async (req, res) => {
   };
 
   let saved = false;
+  let diag = null;
   try { saved = await appendLeadRow(entry); }
   catch (e) {
     console.error('lead: save failed:', e && e.message);
+    diag = { status: (e && e.status) || null, code: (e && e.code) || null, msg: (e && e.message) || null };
     saved = false;
   }
-  return send(res, 200, { ok: true, saved, id: entry.id });
+  return send(res, 200, { ok: true, saved, id: entry.id, diag });
 };
 
 module.exports._internals = { normalizePhone, rateLimited, hits };

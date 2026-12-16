@@ -349,9 +349,13 @@ function priceBreakdown(prop) {
 function priceDisplay(prop) {
     const b = priceBreakdown(prop);
     if (b.totalKnown) {
+        // سطر "المطلوب للدخول" بيظهر بس في الوحدات اللي رقم الشيت فيها كان
+        // المطلوب للدخول (يعني اتغيّر الرقم الكبير). الوحدة اللي رقمها إجمالي
+        // أصلاً (زي A60) بتفضل معروضة زي ما هي من غير أي سطر زيادة.
+        const wasEntry = b.price > 0 && b.price < b.total;
         return {
             main: formatEgp(b.total),
-            sub: b.entryKnown ? 'المطلوب للدخول: ' + formatEgp(b.entry) : '',
+            sub: (b.entryKnown && wasEntry) ? 'المطلوب للدخول: ' + formatEgp(b.entry) : '',
             big: true, total: b.total, entry: b.entry, known: true
         };
     }

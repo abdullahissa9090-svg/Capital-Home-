@@ -462,7 +462,9 @@ function renderPropertyPage(origin, prop, photos) {
   if (prop.locationCategory) chips.push('📍 ' + prop.locationCategory);
 
   const money = priceInfo(prop);
-  const entryLine = money.entryKnown
+  // سطر المطلوب للدخول بيظهر بس لما الرقم الكبير كان هو المطلوب للدخول أصلاً
+  const wasEntry = money.totalKnown && money.price > 0 && money.price < money.total;
+  const entryLine = (money.entryKnown && wasEntry)
     ? `<small class="entry">المطلوب للدخول: ${esc(formatEgp(money.entry))}</small>`
     : (money.totalKnown ? '' : `<small class="entry">الإجمالي النهائي بيتأكد مع المكتب</small>`);
   const planRows = [

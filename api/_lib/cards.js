@@ -150,6 +150,22 @@ function parseBulletList(raw) {
   return text.split('\n').map((x) => x.trim()).filter(Boolean);
 }
 
+// ===== حالة الوحدة =====
+// بنقبل الإنجليزي والعربي في عمود "الحالة"، وأي قيمة مش مفهومة بتبقى "متاحة"
+// (أحسن من إن الوحدة تختفي). الأربع حالات: متاحة / تحت التفاوض / محجوز / مباعة.
+const STATUS_SOLD_RE = /sold|مباع|مبيعة|تم البيع|اتبيعت/;
+const STATUS_RESERVED_RE = /reserved|محجوز|حجز/;
+const STATUS_NEGOTIATING_RE = /negotiat|تفاوض/;
+
+function normalizeStatus(raw) {
+  const s = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
+  if (!s) return 'available';
+  if (STATUS_SOLD_RE.test(s)) return 'sold';
+  if (STATUS_RESERVED_RE.test(s)) return 'reserved';
+  if (STATUS_NEGOTIATING_RE.test(s)) return 'negotiating';
+  return 'available';
+}
+
 const FINISHING_TEXT_FIXES = { 'علطوب': 'على الطوب', 'علي الطوب': 'على الطوب' };
 function fixFinishingText(v) {
   const t = String(v || '').trim();
@@ -187,13 +203,9 @@ function rowToProperty(cells, colIndexMap, now) {
     isSpecialOffer: ['نعم', 'yes', 'true', '1'].includes(specialOfferRaw)
   };
 
-  const statusNorm = String(status || '').trim().toLowerCase();
-  prop.isReserved = /reserved|محجوز/.test(statusNorm);
-  if (statusNorm === 'sold' || statusNorm.includes('مباع') || statusNorm.includes('تم البيع')) {
-    prop.status = 'sold';
-  } else if (statusNorm === 'negotiating' || statusNorm === 'negotiation' || statusNorm.includes('التفاوض')) {
-    prop.status = 'negotiating';
-  }
+  prop.status = normalizeStatus(status);
+  prop.isSold = prop.status === 'sold';
+  prop.isReserved = prop.status === 'reserved';
 
   const hasPaymentPlan = [offer, paid, remaining, value].some((v) => String(v).trim());
   if (hasPaymentPlan) {
@@ -244,14 +256,19 @@ function normalizeLocationCategory(loc) {
 }
 
 function getAvailability(prop) {
-  if (prop && prop.status === 'sold') return 'sold';
-  if (prop && prop.status === 'negotiating') return 'negotiating';
-  return 'available';
+  return normalizeStatus(prop && prop.status);
 }
 
-const AVAILABILITY_LABELS = { available: 'متاحة', negotiating: 'تحت التفاوض', sold: 'مباعة' };
-const AVAILABILITY_ICONS = { available: '🟢', negotiating: '🟠', sold: '🔴' };
-const AVAILABILITY_TEXT_CLASS = { available: 'text-green-400', negotiating: 'text-amber-400', sold: 'text-red-400' };
+const AVAILABILITY_LABELS = { available: 'متاحة', negotiating: 'تحت التفاوض', reserved: 'محجوزة', sold: 'مباعة' };
+const AVAILABILITY_ICONS = { available: '🟢', negotiating: '🟠', reserved: '🟡', sold: '🔴' };
+const AVAILABILITY_TEXT_CLASS = { available: 'text-green-400', negotiating: 'text-amber-400', reserved: 'text-yellow-400', sold: 'text-red-400' };
+// schema.org: المباعة SoldOut، والمحجوزة مش متاحة لحد تاني فبنقول OutOfStock
+function schemaAvailability(status) {
+  const s = normalizeStatus(status);
+  if (s === 'sold') return 'https://schema.org/SoldOut';
+  if (s === 'reserved') return 'https://schema.org/OutOfStock';
+  return 'https://schema.org/InStock';
+}
 
 const CMP_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu;
 function cleanMetaText(s) {
@@ -340,11 +357,14 @@ function buildCardParts(prop, options) {
     return `<span class="${styleClasses} py-1.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-center">${m}</span>`;
   }).join('') : '';
 
+  const availability = getAvailability(prop);
   const badgeHTML = isSold
     ? `<div class="absolute top-4 right-4 bg-[#e74c3c] text-white px-3 py-1.5 rounded-lg text-sm font-extrabold z-20 shadow-lg border border-[#c0392b] tracking-wider">تم البيع</div>`
-    : (getAvailability(prop) === 'negotiating'
-      ? `<div class="absolute top-4 right-4 bg-amber-500 text-black px-3 py-1.5 rounded-lg text-sm font-extrabold z-20 shadow-lg">تحت التفاوض</div>`
-      : '');
+    : (availability === 'reserved'
+      ? `<div class="absolute top-4 right-4 bg-yellow-500 text-black px-3 py-1.5 rounded-lg text-sm font-extrabold z-20 shadow-lg">محجوز</div>`
+      : (availability === 'negotiating'
+        ? `<div class="absolute top-4 right-4 bg-amber-500 text-black px-3 py-1.5 rounded-lg text-sm font-extrabold z-20 shadow-lg">تحت التفاوض</div>`
+        : ''));
 
   const favBtnHTML = `
                     <button type="button"
@@ -377,7 +397,7 @@ function buildCardParts(prop, options) {
                         <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
                             <meta itemprop="priceCurrency" content="EGP" />
                             <meta itemprop="price" content="${prop.price}" />
-                            <meta itemprop="availability" content="${isSold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock'}" />
+                            <meta itemprop="availability" content="${schemaAvailability(prop.status)}" />
                             <div class="mb-4">
                                 <div class="flex items-center gap-2">
                                     <div class="text-2xl font-extrabold text-priceBlue tracking-tight">${cardPriceLabel(prop)}</div>
@@ -529,6 +549,10 @@ module.exports = {
   SSR_START,
   SSR_END,
   cardPriceLabel,
+  normalizeStatus,
+  getAvailability,
+  schemaAvailability,
+  AVAILABILITY_LABELS,
   extractArea,
   extractFloor,
   formatSheetDateAr,

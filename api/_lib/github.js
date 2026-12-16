@@ -176,10 +176,80 @@ async function commitGallery({ id, files, urls, message }) {
   throw lastErr;
 }
 
+// ===== طلبات العملاء (فورم "لم تجد مواصفات عقارك") =====
+// بنخزّن كل طلب سطر JSON في فرع منفصل (LEADS_BRANCH، افتراضي leads) عشان
+// كل طلب ميعملش نشر جديد على الإنتاج. الفرع بيتعمل لوحده أول مرة.
+const LEADS_PATH = "leads/leads.jsonl";
+const LEADS_BRANCH = () => process.env.LEADS_BRANCH || "leads";
+
+async function ensureLeadsBranch() {
+  const { repo, branch } = cfg();
+  const leadsBranch = LEADS_BRANCH();
+  try {
+    await gh("GET", `/repos/${repo}/git/ref/heads/${leadsBranch}`);
+    return leadsBranch;
+  } catch (e) {
+    if (!(e instanceof GhError) || e.status !== 404) throw e;
+  }
+  const base = await gh("GET", `/repos/${repo}/git/ref/heads/${branch}`);
+  try {
+    await gh("POST", `/repos/${repo}/git/refs`, {
+      ref: `refs/heads/${leadsBranch}`,
+      sha: base.object.sha,
+    });
+  } catch (e) {
+    // لو اتعمل في نفس اللحظة من طلب تاني، تمام
+    if (!(e instanceof GhError) || e.status !== 422) throw e;
+  }
+  return leadsBranch;
+}
+
+async function readLeadsFile(leadsBranch) {
+  const { repo } = cfg();
+  try {
+    const f = await gh(
+      "GET",
+      `/repos/${repo}/contents/${LEADS_PATH}?ref=${encodeURIComponent(leadsBranch)}`
+    );
+    return {
+      sha: f.sha,
+      text: Buffer.from(f.content || "", "base64").toString("utf8"),
+    };
+  } catch (e) {
+    if (e instanceof GhError && e.status === 404) return { sha: null, text: "" };
+    throw e;
+  }
+}
+
+// بيضيف سطر واحد. بيرجع true لو اتحفظ فعلاً.
+async function appendLeadRow(entry) {
+  const { repo } = cfg();
+  const leadsBranch = await ensureLeadsBranch();
+  const line = JSON.stringify(entry) + "\n";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readLeadsFile(leadsBranch);
+    try {
+      await gh("PUT", `/repos/${repo}/contents/${LEADS_PATH}`, {
+        message: `طلب عميل جديد (${entry && entry.id ? entry.id : "lead"})`,
+        content: Buffer.from(current.text + line, "utf8").toString("base64"),
+        branch: leadsBranch,
+        ...(current.sha ? { sha: current.sha } : {}),
+      });
+      return true;
+    } catch (e) {
+      const conflict = e instanceof GhError && (e.status === 409 || e.status === 422);
+      if (!conflict) throw e;
+    }
+  }
+  return false;
+}
+
 module.exports = {
   createBlob,
   readManifestAtBranch,
   commitGallery,
+  appendLeadRow,
   GhError,
   MANIFEST_PATH,
+  LEADS_PATH,
 };
